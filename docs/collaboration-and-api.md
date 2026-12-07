@@ -4,10 +4,10 @@
 
 ## 两个人怎样并行
 
-| 工作线 | 负责的内容 | 第一项可独立完成的交付 |
+| 工作线 | 负责的内容 | 交付与联调入口 |
 | --- | --- | --- |
 | A · 页面与交互 | `src/web/` 下的集市列表、详情、发帖表单和我的发布。维护一个 API 客户端，统一处理请求错误、金额显示、地区筛选和出售/求购状态文案。 | 读契约中的 `PowerBankPage` 和 `PowerBankDetail` 样例，让同一件充电宝从列表进入详情。 |
-| B · 数据与服务 | `src/server/` 下的 Fastify 接口、SQLite、上传、管理凭证和模型适配。维护 `src/shared/` 的契约、公共样例和派生类型。 | 先跑通创建、搜索、详情三个接口。A 可以立即切换到真实服务，模型接入可并行推进。 |
+| B · 数据与服务 | `src/server/` 下的 Fastify 接口、SQLite、上传、管理凭证和模型适配。维护 `src/shared/` 的契约、公共样例和派生类型。 | 帖子、图片和草稿接口可供 A 接入本地 API。比赛用图文模型需在实际环境验证。 |
 
 A、B 是工作线，两人可以互换。用 GitHub Issue 认领任务，写上负责人、涉及的目录或接口、预期验收结果。每个任务使用独立分支，例如 `feat/market-list` 和 `feat/listing-api`。两个任务同时需要改共享文件时，由一方先提交公共改动，另一方引用该提交。根锁文件的冲突用 npm 根据合并后的依赖清单重新生成。
 
@@ -15,18 +15,14 @@ A、B 是工作线，两人可以互换。用 GitHub Issue 认领任务，写上
 
 | 公用内容 | 约定入口 | 使用方式 |
 | --- | --- | --- |
-| 接口形状、枚举和联调样例 | `src/shared/openapi.json` | 修改接口先改这里。进入编码阶段，用 `openapi-typescript` 生成双方引用的 TS 类型；Fastify 路由复用契约里的校验规则。 |
+| 接口形状、枚举和联调样例 | `src/shared/openapi.json` | 修改接口先改这里。前后端共用派生类型，服务端从契约读取 JSON 请求体、查询参数和路径参数的校验规则。 |
 | 请求与错误处理 | `src/web/` 的同源 API 客户端 | 页面调用客户端方法。开发代理、Cookie 和错误提示在一处处理。 |
 | 发帖与求购、首次发布与编辑 | 一个可复用的帖子表单 | 按 `kind`、初始值和操作切换。发布字段、价格格式和地区选择共用。 |
 | 搜索、状态与权限 | `src/server/` 的帖子查询和写入逻辑 | 首页和个人页从同一批记录查询。关闭帖子只修改状态，详情链接继续有效。管理权限由服务端判定。 |
 
 接手时先按接口名、模型名或中文业务词搜索相关实现和调用点。若需要改公共字段，把契约、样例、派生类型和受影响的调用方放进同一项变更，PR 说明列出受影响的接口名。常规页面改动只看对应模块。
 
-搭建工作区时将 `openapi-typescript` 加为开发依赖，在仓库根目录用下列命令生成共享类型。前后端都引用同一份输出。服务端装载契约中的 Schema 时需解析其中的本地引用，并用契约样例验证运行时校验结果。
-
-```sh
-npm exec -- openapi-typescript src/shared/openapi.json -o src/shared/api.generated.d.ts
-```
+修改契约后，在仓库根目录运行 `npm run generate`，通过 `@hust-market/shared/api` 导入生成的类型。`npm run build`、`npm run dev:server` 和 `npm test` 启动时也会生成共享类型。
 
 ## 页面如何对接
 
@@ -35,8 +31,9 @@ npm exec -- openapi-typescript src/shared/openapi.json -o src/shared/api.generat
 | 页面动作 | 方法与路径 | 契约入口及对接要点 |
 | --- | --- | --- |
 | 搜物品或求购 | `GET /listings` | `listListings`。默认返回在售，按区域搜不到可清除区域条件。 |
-| 看详情、复制 QQ | `GET /listings/{id}` | `getListing`。使用详情里的 QQ 和当前访问者的 `canEdit`。带身份的响应按访问者隔离缓存。 |
+| 看详情、复制 QQ | `GET /listings/{id}` | `getListing`。编辑入口仅在 `canEdit` 为 `true` 且 `status` 为 `open` 时显示。详情响应使用 `Cache-Control: private, no-store`。 |
 | 给帖子添加照片 | `POST /uploads` | `uploadImage`。先传一张取得图片 ID，再用同一 ID 生成草稿或发布。新浏览器先完成首张上传，取得 Cookie 后可继续传图。 |
+| 显示封面和详情图片 | `GET /images/{id}` | `getImage`。把列表的 `coverUrl` 或详情的 `images[].url` 用作 `img.src`，可直接读取图片。 |
 | 从文字或图片生成草稿 | `POST /drafts` | `generateDraft`。用户核对后才发布。收到 `503 MODEL_UNAVAILABLE` 时保留原文、图片和手动编辑入口。 |
 | 确认发布 | `POST /listings` | `createListing`。成功后用响应里的 ID 打开详情。遇到提交结果不明时，先查看“我的发布”。 |
 | 我的发布、改价和标记结束 | `GET /me/listings`、`PATCH /listings/{id}` | `listMyListings`、`updateListing`。售出和已收到共用 `closed`，个人页和旧链接保留记录。 |
@@ -45,8 +42,8 @@ npm exec -- openapi-typescript src/shared/openapi.json -o src/shared/api.generat
 
 ## 第一次联调
 
-1. A 从契约样例驱动页面，B 用同一组样例核对服务端。两边使用同一个充电宝 ID 和金额。演示样例中的全零 QQ 为测试值。
-2. A 改为访问本机真实 API。发布者发出 260 元的充电宝，访客用另一个浏览器会话筛“韵苑”并打开详情。访客能复制卖家 QQ，直接发起编辑应被服务端拒绝。
+1. A 使用契约中的 `PowerBankPage` 和 `PowerBankDetail` 样例连通列表与详情，两份样例使用固定 ID `demo-powerbank`。B 可用 `PowerBankInput` 核对发布请求。样例中的全零 QQ 为测试值。
+2. A 改为访问本机真实 API。发布者发出 260 元的充电宝，用发布响应中的 `id` 打开详情。访客用另一个浏览器会话筛“韵苑”，从搜索结果打开同一条详情。访客能复制卖家 QQ，直接发起编辑应被服务端拒绝。
 3. 发布者标记已出。访客刷新后在售列表移除该条，旧链接显示已出。搜索空结果可以带关键词转入求购，同一套接口能完成求购发布。
 4. 用“260g 的网球拍，带价来”核对草稿；再用仅含教材封面的图片验证可编辑结果。关闭模型配置后，两种输入都应能手动发布。两人各用自己的模型配置，3425 仅限其所有者本机使用。
 
