@@ -187,6 +187,32 @@
         }
       }
     },
+    "/images/{id}": {
+      "get": {
+        "operationId": "getImage",
+        "summary": "读取已上传图片",
+        "description": "公开读取已上传图片，供帖子封面和详情展示。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "#/components/schemas/Id"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "原始图片，响应 Content-Type 与实际上传格式一致。",
+            "content": {
+              "image/jpeg": {"schema": {"type": "string", "format": "binary"}},
+              "image/png": {"schema": {"type": "string", "format": "binary"}},
+              "image/webp": {"schema": {"type": "string", "format": "binary"}}
+            }
+          },
+          "404": {"$ref": "#/components/responses/ImageNotFound"}
+        }
+      }
+    },
     "/uploads": {
       "post": {
         "operationId": "uploadImage",
@@ -498,6 +524,21 @@
               "typical": {
                 "value": {
                   "error": {"code": "FORBIDDEN", "message": "当前浏览器没有管理权限"}
+                }
+              }
+            }
+          }
+        }
+      },
+      "ImageNotFound": {
+        "description": "图片不存在。",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "examples": {
+              "typical": {
+                "value": {
+                  "error": {"code": "IMAGE_NOT_FOUND", "message": "找不到该图片"}
                 }
               }
             }

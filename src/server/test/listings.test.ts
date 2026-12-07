@@ -1,0 +1,290 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { buildApp } from "../src/app.js";
+import type { CreateListingInput } from "../src/types.js";
+
+const powerBank: CreateListingInput = {
+  kind: "sell",
+  title: "华为充电宝 100W 12000mAh",
+  description: "全新未拆封。",
+  sourceText: "260r 出华为 100W 充电宝 12000mAh，全新未拆封",
+  area: "韵苑",
+  price: { mode: "amount", amountFen: 26000 },
+  imageIds: [],
+  qq: "00000000",
+};
+
+function ownerCookie(response: {
+  headers: Record<string, string | string[] | undefined>;
+}): string {
+  const header = response.headers["set-cookie"];
+  const values = Array.isArray(header) ? header : [header];
+  const cookie = values.find((value) => value?.startsWith("market_owner="));
+  assert.ok(cookie);
+  return cookie.split(";", 1)[0] as string;
+}
+
+test("发布后用另一会话搜索、打开详情，并按 Cookie 区分管理权", async (t) => {
+  const app = buildApp({ databasePath: ":memory:" });
+  t.after(() => app.close());
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: powerBank,
+  });
+  assert.equal(created.statusCode, 201);
+  assert.match(created.headers["set-cookie"] as string, /HttpOnly/);
+  const createdBody = created.json();
+  assert.equal(createdBody.kind, "sell");
+  assert.deepEqual(createdBody.price, { mode: "amount", amountFen: 26000 });
+  assert.equal(createdBody.description, "全新未拆封。");
+  assert.equal(createdBody.canEdit, true);
+
+  const owner = ownerCookie(created);
+  const mine = await app.inject({
+    method: "GET",
+    url: `/api/listings/${createdBody.id}`,
+    headers: { cookie: owner },
+  });
+  assert.equal(mine.json().canEdit, true);
+
+  const visitor = await app.inject({
+    method: "GET",
+    url: `/api/listings/${createdBody.id}`,
+  });
+  assert.equal(visitor.statusCode, 200);
+  assert.equal(visitor.json().canEdit, false);
+  assert.equal(visitor.json().qq, "00000000");
+  assert.equal(visitor.headers["cache-control"], "private, no-store");
+
+  const page = await app.inject({
+    method: "GET",
+    url: `/api/listings?q=${encodeURIComponent("充电宝")}&area=${encodeURIComponent("韵苑")}`,
+  });
+  assert.equal(page.statusCode, 200);
+  assert.equal(page.json().total, 1);
+  assert.equal(page.json().items[0].title, powerBank.title);
+
+  const otherArea = await app.inject({
+    method: "GET",
+    url: `/api/listings?area=${encodeURIComponent("紫菘")}`,
+  });
+  assert.deepEqual(otherArea.json(), { items: [], total: 0 });
+});
+
+test("默认只查出售，求购和空价格按契约返回", async (t) => {
+  const app = buildApp({ databasePath: ":memory:" });
+  t.after(() => app.close());
+
+  const want: CreateListingInput = {
+    kind: "want",
+    title: "收网球拍",
+    description: "260g，带价来",
+    sourceText: "收 260g 的网球拍，带价来",
+    area: null,
+    price: { mode: "offer", amountFen: null },
+    imageIds: [],
+    qq: "12345678",
+  };
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: want,
+  });
+  assert.equal(created.statusCode, 201);
+  assert.deepEqual(created.json().price, { mode: "offer", amountFen: null });
+
+  const sells = await app.inject({ method: "GET", url: "/api/listings" });
+  assert.equal(sells.json().total, 0);
+
+  const wants = await app.inject({
+    method: "GET",
+    url: "/api/listings?kind=want",
+  });
+  assert.equal(wants.json().total, 1);
+  assert.equal(wants.json().items[0].kind, "want");
+});
+
+test("非法字段和不存在详情返回契约错误", async (t) => {
+  const app = buildApp({ databasePath: ":memory:" });
+  t.after(() => app.close());
+
+  const invalid = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: { ...powerBank, qq: "not-a-number" },
+  });
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.json().error.code, "INVALID_INPUT");
+
+  const unknownImage = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: { ...powerBank, imageIds: ["missing-image"] },
+  });
+  assert.equal(unknownImage.statusCode, 400);
+  assert.equal(unknownImage.json().error.field, "imageIds");
+
+  const missing = await app.inject({
+    method: "GET",
+    url: "/api/listings/not-found",
+  });
+  assert.equal(missing.statusCode, 404);
+  assert.equal(missing.json().error.code, "NOT_FOUND");
+});
+
+test("畸形请求体和超大分页偏移不触发内部错误", async (t) => {
+  const app = buildApp({ databasePath: ":memory:" });
+  t.after(() => app.close());
+
+  const malformed = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    headers: { "content-type": "application/json" },
+    payload: "{",
+  });
+  assert.equal(malformed.statusCode, 400);
+  assert.equal(malformed.json().error.code, "INVALID_INPUT");
+
+  for (const path of ["/api/listings", "/api/me/listings"]) {
+    const page = await app.inject({
+      method: "GET",
+      url: `${path}?offset=100000000000000000000`,
+    });
+    assert.equal(page.statusCode, 200);
+    assert.deepEqual(page.json(), { items: [], total: 0 });
+  }
+});
+
+test("我的发布、局部编辑和关闭帖子遵循所有权与状态约束", async (t) => {
+  const app = buildApp({ databasePath: ":memory:" });
+  t.after(() => app.close());
+
+  const anonymous = await app.inject({ method: "GET", url: "/api/me/listings" });
+  assert.deepEqual(anonymous.json(), { items: [], total: 0 });
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: powerBank,
+  });
+  const id = created.json().id;
+  const owner = ownerCookie(created);
+
+  const emptyUpdate = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    headers: { cookie: owner },
+    payload: {},
+  });
+  assert.equal(emptyUpdate.statusCode, 400);
+
+  const unauthenticated = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    payload: { status: "closed" },
+  });
+  assert.equal(unauthenticated.statusCode, 401);
+  assert.equal(unauthenticated.json().error.code, "OWNER_REQUIRED");
+
+  const another = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: { ...powerBank, title: "另一用户的帖子" },
+  });
+  const forbidden = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    headers: { cookie: ownerCookie(another) },
+    payload: { price: { mode: "amount", amountFen: 100 } },
+  });
+  assert.equal(forbidden.statusCode, 403);
+  assert.equal(forbidden.json().error.code, "FORBIDDEN");
+
+  const edited = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    headers: { cookie: owner },
+    payload: { price: { mode: "amount", amountFen: 20000 }, area: null },
+  });
+  assert.equal(edited.statusCode, 200);
+  assert.equal(edited.json().price.amountFen, 20000);
+  assert.equal(edited.json().area, null);
+  assert.equal(edited.json().title, powerBank.title);
+
+  const closed = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    headers: { cookie: owner },
+    payload: { status: "closed" },
+  });
+  assert.equal(closed.statusCode, 200);
+  assert.equal(closed.json().status, "closed");
+  assert.equal(closed.json().canEdit, true);
+
+  const repeatedClose = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    headers: { cookie: owner },
+    payload: { status: "closed" },
+  });
+  assert.equal(repeatedClose.statusCode, 200);
+
+  const closedEdit = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    headers: { cookie: owner },
+    payload: { title: "已结束后不能改" },
+  });
+  assert.equal(closedEdit.statusCode, 409);
+  assert.equal(closedEdit.json().error.code, "LISTING_CLOSED");
+
+  const feed = await app.inject({ method: "GET", url: "/api/listings" });
+  assert.equal(feed.json().total, 1);
+  assert.equal(feed.json().items[0].title, "另一用户的帖子");
+  const oldLink = await app.inject({ method: "GET", url: `/api/listings/${id}` });
+  assert.equal(oldLink.statusCode, 200);
+  assert.equal(oldLink.json().status, "closed");
+  assert.equal(oldLink.json().canEdit, false);
+
+  const mine = await app.inject({
+    method: "GET",
+    url: "/api/me/listings",
+    headers: { cookie: owner },
+  });
+  assert.equal(mine.json().total, 1);
+  assert.equal(mine.json().items[0].status, "closed");
+  const otherMine = await app.inject({
+    method: "GET",
+    url: "/api/me/listings",
+    headers: { cookie: ownerCookie(another) },
+  });
+  assert.equal(otherMine.json().total, 1);
+  assert.equal(otherMine.json().items[0].title, "另一用户的帖子");
+});
+
+test("关闭服务后 SQLite 中的帖子仍然存在", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "hust-market-"));
+  const databasePath = join(directory, "market.sqlite");
+
+  const first = buildApp({ databasePath });
+  const created = await first.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: powerBank,
+  });
+  assert.equal(created.statusCode, 201);
+  await first.close();
+
+  const second = buildApp({ databasePath });
+  const page = await second.inject({ method: "GET", url: "/api/listings" });
+  assert.equal(page.json().total, 1);
+  assert.equal(page.json().items[0].title, powerBank.title);
+  await second.close();
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+});

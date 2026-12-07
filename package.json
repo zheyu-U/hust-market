@@ -1,0 +1,19 @@
+{
+  "name": "hust-market",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "src/server",
+    "src/shared"
+  ],
+  "scripts": {
+    "build": "npm run generate -w @hust-market/shared && npm run build -w @hust-market/server",
+    "dev:server": "npm run generate -w @hust-market/shared && npm run dev -w @hust-market/server",
+    "start": "node --env-file-if-exists=.env src/server/dist/src/index.js",
+    "test": "npm run generate -w @hust-market/shared && npm run test -w @hust-market/server",
+    "generate": "npm run generate -w @hust-market/shared"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}
