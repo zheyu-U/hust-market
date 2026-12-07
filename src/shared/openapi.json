@@ -1,0 +1,655 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "hust-market 校园二手集市 API", "version": "0.1.0", "description": "比赛版约定，供前后端并行开发。"},
+  "servers": [
+    {"url": "/api"}
+  ],
+  "paths": {
+    "/listings": {
+      "get": {
+        "operationId": "listListings",
+        "summary": "查询集市上还有效的帖子",
+        "description": "默认出售，按 createdAt 降序，同一时刻按 id 降序。只返回 open。",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {"$ref": "#/components/schemas/Kind", "default": "sell"},
+            "description": "出售或求购"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {"type": "string"},
+            "description": "物品关键词，空白等同未传"
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "schema": {"type": "string"},
+            "description": "交易区域，省略即全校"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
+            "description": "每页数量"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 0, "default": 0},
+            "description": "已跳过的记录数"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "列表为空时 items=[]、total=0。",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/ListingPage"},
+                "examples": {
+                  "firstPage": {"$ref": "#/components/examples/PowerBankPage"}
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/Invalid"}
+        }
+      },
+      "post": {
+        "operationId": "createListing",
+        "summary": "确认发布",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/CreateListing"},
+              "examples": {
+                "powerBank": {"$ref": "#/components/examples/PowerBankInput"}
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已发布，返回发布者视角的详情。",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/ListingDetail"},
+                "examples": {
+                  "created": {"$ref": "#/components/examples/PowerBankDetail"}
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "首次操作时可设置持久的 market_owner Cookie。HttpOnly、SameSite=Lax，HTTPS 环境启用 Secure。",
+                "schema": {"type": "string"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/Invalid"}
+        }
+      }
+    },
+    "/listings/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {"$ref": "#/components/schemas/Id"}
+        }
+      ],
+      "get": {
+        "operationId": "getListing",
+        "summary": "查看帖子，含已结束的旧链接",
+        "responses": {
+          "200": {
+            "description": "详情含联系 QQ，canEdit 按当前访问者计算。",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/ListingDetail"}
+              }
+            }
+          },
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "patch": {
+        "operationId": "updateListing",
+        "summary": "编辑或结束自己的帖子",
+        "security": [
+          {
+            "OwnerCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/UpdateListing"},
+              "examples": {
+                "close": {
+                  "value": {"status": "closed"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "修改后的详情；已结束的帖子仍可打开。",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/ListingDetail"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "401": {"$ref": "#/components/responses/Unauthenticated"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"}
+        }
+      }
+    },
+    "/me/listings": {
+      "get": {
+        "operationId": "listMyListings",
+        "summary": "查看本浏览器的发布",
+        "description": "含 open 和 closed，按 createdAt、id 降序。首次访问或没有凭证时返回空页。",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
+            "description": "每页数量"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 0, "default": 0},
+            "description": "已跳过的记录数"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "当前访问者的帖子。",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/ListingPage"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/Invalid"}
+        }
+      }
+    },
+    "/uploads": {
+      "post": {
+        "operationId": "uploadImage",
+        "summary": "上传一张图片供草稿或发帖引用",
+        "description": "每张最多 5 MiB。图片先与上传浏览器的管理凭证关联，草稿与写帖请求可使用自己的 imageIds。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {"type": "string", "format": "binary"}
+                },
+                "required": ["file"],
+                "additionalProperties": false
+              },
+              "encoding": {
+                "file": {"contentType": "image/jpeg, image/png, image/webp"}
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "上传成功，返回图片引用。",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Image"}
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "首次操作时可设置持久的 market_owner Cookie。HttpOnly、SameSite=Lax，HTTPS 环境启用 Secure。",
+                "schema": {"type": "string"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "415": {"$ref": "#/components/responses/BadImage"}
+        }
+      }
+    },
+    "/drafts": {
+      "post": {
+        "operationId": "generateDraft",
+        "summary": "从原话或图片生成草稿",
+        "description": "生成可编辑字段，kind 沿用输入，识别不出的标题或地点为 null。原话、图片列表保持在表单中。该请求不公开发帖。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/DraftInput"},
+              "examples": {
+                "racket": {"$ref": "#/components/examples/RacketInput"}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "草稿可供核对，字段均可手动更改。",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/DraftResult"},
+                "examples": {
+                  "racket": {"$ref": "#/components/examples/RacketDraft"}
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "503": {"$ref": "#/components/responses/NoModel"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "OwnerCookie": {"type": "apiKey", "in": "cookie", "name": "market_owner"}
+    },
+    "schemas": {
+      "Id": {"type": "string", "minLength": 1},
+      "Kind": {
+        "type": "string",
+        "enum": ["sell", "want"],
+        "description": "sell 为出售，want 为求购。"
+      },
+      "Status": {
+        "type": "string",
+        "enum": ["open", "closed"],
+        "description": "closed 对出售显示已出，对求购显示已收到。"
+      },
+      "Area": {
+        "type": ["string", "null"],
+        "description": "交易区域显示名，例如韵苑。未知为 null，全校检索时省略 area 参数。"
+      },
+      "QQ": {"type": "string", "pattern": "^[0-9]+$", "description": "发布者填写的联系号码，作为字符串传输。"},
+      "Price": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "mode": {"const": "amount"},
+              "amountFen": {"type": "integer", "minimum": 0}
+            },
+            "required": ["mode", "amountFen"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": ["offer", "unspecified"]
+              },
+              "amountFen": {"type": "null"}
+            },
+            "required": ["mode", "amountFen"],
+            "additionalProperties": false
+          }
+        ],
+        "description": "amount 用整数分表示售价或求购预算，0 表示免费。offer 表示带价来，unspecified 表示未标价。可刀等备注保留在描述中。"
+      },
+      "ImageIds": {
+        "type": "array",
+        "items": {"$ref": "#/components/schemas/Id"},
+        "maxItems": 4,
+        "uniqueItems": true
+      },
+      "Image": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Id"},
+          "url": {"type": "string", "description": "图片的同源相对 URL，直接用于 img.src。"}
+        },
+        "required": ["id", "url"]
+      },
+      "DraftInput": {
+        "type": "object",
+        "properties": {
+          "kind": {"$ref": "#/components/schemas/Kind"},
+          "sourceText": {"type": "string"},
+          "imageIds": {"$ref": "#/components/schemas/ImageIds"}
+        },
+        "required": ["kind", "sourceText", "imageIds"],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "properties": {
+              "sourceText": {"type": "string", "pattern": "\\S"}
+            }
+          },
+          {
+            "properties": {
+              "imageIds": {"type": "array", "minItems": 1}
+            }
+          }
+        ]
+      },
+      "DraftResult": {
+        "type": "object",
+        "properties": {
+          "kind": {"$ref": "#/components/schemas/Kind"},
+          "title": {
+            "type": ["string", "null"]
+          },
+          "description": {"type": "string"},
+          "area": {"$ref": "#/components/schemas/Area"},
+          "price": {"$ref": "#/components/schemas/Price"}
+        },
+        "required": ["kind", "title", "description", "area", "price"]
+      },
+      "CreateListing": {
+        "type": "object",
+        "properties": {
+          "kind": {"$ref": "#/components/schemas/Kind"},
+          "title": {"type": "string", "minLength": 1, "maxLength": 100},
+          "description": {"type": "string"},
+          "sourceText": {"type": "string"},
+          "area": {"$ref": "#/components/schemas/Area"},
+          "price": {"$ref": "#/components/schemas/Price"},
+          "imageIds": {"$ref": "#/components/schemas/ImageIds"},
+          "qq": {"$ref": "#/components/schemas/QQ"}
+        },
+        "required": ["kind", "title", "description", "sourceText", "area", "price", "imageIds", "qq"],
+        "additionalProperties": false
+      },
+      "UpdateListing": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string", "minLength": 1, "maxLength": 100},
+          "description": {"type": "string"},
+          "sourceText": {"type": "string"},
+          "area": {"$ref": "#/components/schemas/Area"},
+          "price": {"$ref": "#/components/schemas/Price"},
+          "imageIds": {"$ref": "#/components/schemas/ImageIds"},
+          "qq": {"$ref": "#/components/schemas/QQ"},
+          "status": {"const": "closed"}
+        },
+        "required": [],
+        "additionalProperties": false,
+        "minProperties": 1,
+        "if": {"required": ["status"]},
+        "then": {"maxProperties": 1},
+        "description": "仅发送变更字段。结束操作只发送 status=closed，重复结束返回当前详情。"
+      },
+      "ListingSummary": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Id"},
+          "kind": {"$ref": "#/components/schemas/Kind"},
+          "title": {"type": "string", "minLength": 1, "maxLength": 100},
+          "price": {"$ref": "#/components/schemas/Price"},
+          "area": {"$ref": "#/components/schemas/Area"},
+          "status": {"$ref": "#/components/schemas/Status"},
+          "coverUrl": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {"type": "string", "format": "date-time"},
+          "updatedAt": {"type": "string", "format": "date-time"}
+        },
+        "required": ["id", "kind", "title", "price", "area", "status", "coverUrl", "createdAt", "updatedAt"]
+      },
+      "ListingDetail": {
+        "allOf": [
+          {"$ref": "#/components/schemas/ListingSummary"},
+          {
+            "type": "object",
+            "properties": {
+              "description": {"type": "string"},
+              "sourceText": {"type": "string"},
+              "images": {
+                "type": "array",
+                "items": {"$ref": "#/components/schemas/Image"}
+              },
+              "qq": {"$ref": "#/components/schemas/QQ"},
+              "canEdit": {"type": "boolean", "description": "当前浏览器有管理权。"}
+            },
+            "required": ["description", "sourceText", "images", "qq", "canEdit"]
+          }
+        ]
+      },
+      "ListingPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/ListingSummary"}
+          },
+          "total": {"type": "integer", "minimum": 0}
+        },
+        "required": ["items", "total"]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {"type": "string"},
+              "message": {"type": "string"},
+              "field": {"type": "string"}
+            },
+            "required": ["code", "message"]
+          }
+        },
+        "required": ["error"]
+      }
+    },
+    "responses": {
+      "Invalid": {
+        "description": "字段、筛选参数或图片引用无效。",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "examples": {
+              "typical": {
+                "value": {
+                  "error": {"code": "INVALID_INPUT", "message": "请检查输入内容"}
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unauthenticated": {
+        "description": "缺少有效管理凭证。",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "examples": {
+              "typical": {
+                "value": {
+                  "error": {"code": "OWNER_REQUIRED", "message": "请使用发布时的浏览器"}
+                }
+              }
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "管理凭证不属于这条记录。",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "examples": {
+              "typical": {
+                "value": {
+                  "error": {"code": "FORBIDDEN", "message": "当前浏览器没有管理权限"}
+                }
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "帖子不存在。",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "examples": {
+              "typical": {
+                "value": {
+                  "error": {"code": "NOT_FOUND", "message": "找不到该帖子"}
+                }
+              }
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "帖子已结束，仅可重复提交结束操作。",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "examples": {
+              "typical": {
+                "value": {
+                  "error": {"code": "LISTING_CLOSED", "message": "帖子已结束"}
+                }
+              }
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "单张图片超过 5 MiB。",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "examples": {
+              "typical": {
+                "value": {
+                  "error": {"code": "IMAGE_TOO_LARGE", "message": "单张图片最大 5 MiB"}
+                }
+              }
+            }
+          }
+        }
+      },
+      "BadImage": {
+        "description": "图片格式不支持。",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "examples": {
+              "typical": {
+                "value": {
+                  "error": {"code": "UNSUPPORTED_IMAGE", "message": "请使用 JPEG、PNG 或 WebP 图片"}
+                }
+              }
+            }
+          }
+        }
+      },
+      "NoModel": {
+        "description": "模型未配置、超时或输出不可用，客户端保留输入转入手动编辑。",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "examples": {
+              "typical": {
+                "value": {
+                  "error": {"code": "MODEL_UNAVAILABLE", "message": "暂时无法生成草稿，可以手动填写"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "examples": {
+      "PowerBankInput": {
+        "summary": "人工核对后的充电宝发布请求；全零 QQ 用于测试。",
+        "value": {
+          "kind": "sell",
+          "title": "华为充电宝 100W 12000mAh",
+          "description": "全新未拆封。",
+          "sourceText": "260r 出华为 100W 充电宝 12000mAh，全新未拆封",
+          "area": "韵苑",
+          "price": {"mode": "amount", "amountFen": 26000},
+          "imageIds": [],
+          "qq": "00000000"
+        }
+      },
+      "PowerBankDetail": {
+        "summary": "同一条商品，发布者视角。",
+        "value": {
+          "id": "demo-powerbank",
+          "kind": "sell",
+          "title": "华为充电宝 100W 12000mAh",
+          "price": {"mode": "amount", "amountFen": 26000},
+          "area": "韵苑",
+          "status": "open",
+          "coverUrl": null,
+          "createdAt": "2026-12-07T10:00:00Z",
+          "updatedAt": "2026-12-07T10:00:00Z",
+          "description": "全新未拆封。",
+          "sourceText": "260r 出华为 100W 充电宝 12000mAh，全新未拆封",
+          "images": [],
+          "qq": "00000000",
+          "canEdit": true
+        }
+      },
+      "PowerBankPage": {
+        "summary": "另一台设备看到的列表。",
+        "value": {
+          "items": [
+            {
+              "id": "demo-powerbank",
+              "kind": "sell",
+              "title": "华为充电宝 100W 12000mAh",
+              "price": {"mode": "amount", "amountFen": 26000},
+              "area": "韵苑",
+              "status": "open",
+              "coverUrl": null,
+              "createdAt": "2026-12-07T10:00:00Z",
+              "updatedAt": "2026-12-07T10:00:00Z"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "RacketInput": {
+        "summary": "重量和报价示例。",
+        "value": {
+          "kind": "sell",
+          "sourceText": "出 260g 的网球拍，带价来",
+          "imageIds": []
+        }
+      },
+      "RacketDraft": {
+        "summary": "重量保留在描述中。",
+        "value": {
+          "kind": "sell",
+          "title": "网球拍",
+          "description": "260g，带价来",
+          "area": null,
+          "price": {"mode": "offer", "amountFen": null}
+        }
+      }
+    }
+  }
+}
