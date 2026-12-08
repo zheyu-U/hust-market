@@ -39,7 +39,7 @@ describe("V2 首页与导航", () => {
     await flushPromises();
 
     expect(router.currentRoute.value.name).toBe("market");
-    expect(wrapper.get("[data-testid='listing-link']").text()).toContain("华为充电宝 100W 12000mAh");
+    expect(wrapper.text()).toContain("华为充电宝 100W 12000mAh");
   });
 
   it("首页品牌视频支持播放控制，并在双人物画面循环无限路径", async () => {
@@ -209,7 +209,7 @@ describe("集市与详情共享元素转场", () => {
 
 describe("第一阶段：集市列表接详情", () => {
   it("让同一件契约充电宝从列表进入详情", async () => {
-    const { wrapper, router } = await renderAt();
+    const { wrapper, router } = await renderAt("/market?kind=sell");
 
     expect(wrapper.text()).toContain("华为充电宝 100W 12000mAh");
     expect(wrapper.text()).toContain("¥260");
@@ -241,9 +241,16 @@ describe("第一阶段：集市列表接详情", () => {
     expect(wrapper.get("[data-testid='copy-qq']").classes()).toContain("copied");
   });
 
-  it("出售与求购分区展示多地点示例", async () => {
+  it("全部、出售与求购分区展示多地点示例", async () => {
     const { wrapper } = await renderAt();
 
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(8);
+    expect(wrapper.text()).toContain("线性代数教材 第六版");
+    expect(wrapper.text()).toContain("求购操作系统教材");
+    expect(wrapper.get("button[aria-label='看全部帖子']").attributes("aria-pressed")).toBe("true");
+
+    await wrapper.get("button[aria-label='逛在售']").trigger("click");
+    await flushPromises();
     expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(4);
     expect(wrapper.text()).toContain("线性代数教材 第六版");
     expect(wrapper.text()).toContain("头戴式降噪耳机");
@@ -262,7 +269,7 @@ describe("第一阶段：集市列表接详情", () => {
   });
 
   it("六个分类可筛选帖子，并在出售求购切换时保留", async () => {
-    const { wrapper, router } = await renderAt("/market?category=study");
+    const { wrapper, router } = await renderAt("/market?kind=sell&category=study");
 
     expect(wrapper.findAll(".category-filter button").map((button) => button.text())).toEqual([
       "全部", "生活用品", "学习用品", "运动娱乐", "交通工具", "数码设备", "其他物品",
@@ -271,6 +278,11 @@ describe("第一阶段：集市列表接详情", () => {
     expect(wrapper.text()).toContain("线性代数教材 第六版");
     expect(wrapper.text()).not.toContain("华为充电宝 100W 12000mAh");
     expect(wrapper.get("[data-testid='category-study']").attributes("aria-pressed")).toBe("true");
+    expect(wrapper.get(".market-showcase-story h2").text()).toBe("宿舍生活站");
+    expect(wrapper.findAll(".market-showcase-product img").map((image) => image.attributes("src"))).toEqual([
+      "/media/categories/life-lamp.jpg", "/media/categories/life-bed-curtain.png",
+    ]);
+    expect(wrapper.get(".market-showcase-products").text()).toBe("");
 
     await wrapper.get("button[aria-label='看求购']").trigger("click");
     await flushPromises();
@@ -281,6 +293,10 @@ describe("第一阶段：集市列表接详情", () => {
     await wrapper.get("[data-testid='category-life']").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.query.category).toBe("life");
+    expect(wrapper.get(".market-showcase-story h2").text()).toBe("宿舍生活站");
+    expect(wrapper.findAll(".market-showcase-product img").map((image) => image.attributes("src"))).toEqual([
+      "/media/categories/life-lamp.jpg", "/media/categories/life-bed-curtain.png",
+    ]);
     expect(wrapper.text()).toContain("求购护眼台灯");
     expect(wrapper.text()).not.toContain("求购操作系统教材");
   });
@@ -288,7 +304,7 @@ describe("第一阶段：集市列表接详情", () => {
   it("无结果时仅保留简要提示，并可通过地区框恢复结果", async () => {
     const { wrapper } = await renderAt("/market?q=华为充电宝");
 
-    await wrapper.get("#area-select").setValue("紫菘");
+    await wrapper.get("[data-testid='area-紫菘']").trigger("click");
     await flushPromises();
     const emptyState = wrapper.get(".state-panel");
     expect(emptyState.text()).toContain("这里还没有相关帖子");
@@ -296,7 +312,7 @@ describe("第一阶段：集市列表接详情", () => {
     expect(emptyState.find(".state-actions").exists()).toBe(false);
     expect(emptyState.findAll("button, a")).toHaveLength(0);
 
-    await wrapper.get("#area-select").setValue("全校");
+    await wrapper.get("[data-testid='area-all']").trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("华为充电宝 100W 12000mAh");
   });

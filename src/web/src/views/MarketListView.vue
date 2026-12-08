@@ -10,7 +10,11 @@ const route = useRoute();
 const router = useRouter();
 const isDemo = import.meta.env.VITE_API_MODE !== "http";
 
-const currentKind = computed<Kind>(() => (route.query.kind === "want" ? "want" : "sell"));
+const currentKind = computed<Kind | "">(() => {
+  if (route.query.kind === "want") return "want";
+  if (route.query.kind === "sell") return "sell";
+  return "";
+});
 const currentKeyword = computed(() => (typeof route.query.q === "string" ? route.query.q : ""));
 const currentArea = computed(() =>
   typeof route.query.area === "string" && route.query.area ? route.query.area : "全校",
@@ -22,9 +26,43 @@ const categoryOptions: Array<{ value: ListingCategory | ""; label: string }> = [
   { value: "", label: "全部" },
   ...LISTING_CATEGORIES,
 ];
+const areaOptions = ["全校", "韵苑", "紫菘", "沁苑"];
+const categoryShowcases: Array<{
+  id: ListingCategory;
+  title: string;
+  subtitle: string;
+  images: Array<{ src: string; alt: string }>;
+}> = [
+  { id: "life", title: "宿舍生活站", subtitle: "把日子过得舒服一点", images: [
+    { src: "/media/categories/life-lamp.jpg", alt: "护眼台灯" },
+    { src: "/media/categories/life-bed-curtain.png", alt: "宿舍床帘" },
+  ] },
+  { id: "study", title: "课间补给站", subtitle: "把知识接着传下去", images: [
+    { src: "/media/categories/books-math.jpg", alt: "数学学习笔记" },
+    { src: "/media/categories/books-english.jpg", alt: "笔记本和铅笔" },
+  ] },
+  { id: "sports", title: "运动搭子站", subtitle: "下课就去出出汗", images: [
+    { src: "/media/categories/sports-tennis.jpg", alt: "网球拍" },
+    { src: "/media/categories/sports-yoga.jpg", alt: "瑜伽垫" },
+  ] },
+  { id: "transport", title: "校园出发站", subtitle: "上课路上不匆忙", images: [
+    { src: "/media/categories/transport-bicycle.jpg", alt: "自行车" },
+    { src: "/media/categories/transport-skateboard.jpg", alt: "滑板" },
+  ] },
+  { id: "digital", title: "数码复活站", subtitle: "让装备继续发光", images: [
+    { src: "/media/categories/digital-headphones.jpg", alt: "蓝牙耳机" },
+    { src: "/media/categories/digital-powerbank.jpg", alt: "充电宝" },
+  ] },
+  { id: "other", title: "兴趣同好站", subtitle: "让喜欢的事有人回应", images: [
+    { src: "/media/categories/hobby-guitar.jpg", alt: "民谣吉他" },
+    { src: "/media/categories/hobby-watercolor.jpg", alt: "水彩套装" },
+  ] },
+];
+const activeShowcaseIndex = ref(0);
+const activeShowcase = computed(() => categoryShowcases[activeShowcaseIndex.value]);
+const categoryViewport = ref<HTMLElement>();
 
 const searchInput = ref(currentKeyword.value);
-const selectedArea = ref(currentArea.value);
 const page = ref<ListingPage>({ items: [], total: 0 });
 const loading = ref(true);
 const loadingMore = ref(false);
@@ -32,6 +70,26 @@ const error = ref("");
 const loadMoreError = ref("");
 const PAGE_SIZE = 20;
 let latestRequest = 0;
+
+async function requestListings(offset: number, limit: number): Promise<ListingPage> {
+  const filters = {
+    q: currentKeyword.value,
+    area: currentArea.value,
+    category: currentCategory.value || undefined,
+  };
+  if (currentKind.value) {
+    return api.listListings({ ...filters, kind: currentKind.value, limit, offset });
+  }
+
+  const pages = await Promise.all((["sell", "want"] as const).map((kind) =>
+    api.listListings({ ...filters, kind, limit: offset + limit, offset: 0 }),
+  ));
+  const items = pages
+    .flatMap((result) => result.items)
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id))
+    .slice(offset, offset + limit);
+  return { items, total: pages.reduce((sum, result) => sum + result.total, 0) };
+}
 
 async function loadListings() {
   const requestId = ++latestRequest;
@@ -41,14 +99,7 @@ async function loadListings() {
   loadMoreError.value = "";
 
   try {
-    const result = await api.listListings({
-      kind: currentKind.value,
-      q: currentKeyword.value,
-      area: currentArea.value,
-      category: currentCategory.value || undefined,
-      limit: PAGE_SIZE,
-      offset: 0,
-    });
+    const result = await requestListings(0, PAGE_SIZE);
     if (requestId === latestRequest) page.value = result;
   } catch (reason) {
     if (requestId === latestRequest) {
@@ -67,14 +118,7 @@ async function loadMore() {
   loadMoreError.value = "";
 
   try {
-    const result = await api.listListings({
-      kind: currentKind.value,
-      q: currentKeyword.value,
-      area: currentArea.value,
-      category: currentCategory.value || undefined,
-      limit: PAGE_SIZE,
-      offset: page.value.items.length,
-    });
+    const result = await requestListings(page.value.items.length, PAGE_SIZE);
     if (requestId === latestRequest) {
       page.value = { items: [...page.value.items, ...result.items], total: result.total };
     }
@@ -97,32 +141,127 @@ function submitSearch() {
   updateFilters({ q: searchInput.value.trim() || undefined });
 }
 
-function selectKind(kind: Kind) {
+function selectKind(kind: Kind | "") {
   if (kind === currentKind.value) return;
-  updateFilters({ kind: kind === "want" ? "want" : undefined });
+  updateFilters({ kind: kind || undefined });
 }
 
-function selectArea() {
-  updateFilters({ area: selectedArea.value === "全校" ? undefined : selectedArea.value });
+function selectArea(area: string) {
+  if (area === currentArea.value) return;
+  updateFilters({ area: area === "全校" ? undefined : area });
+}
+
+let categoryDragged = false;
+let suppressCategoryClick = false;
+let dragPointerId = -1;
+let dragStartX = 0;
+let dragStartScroll = 0;
+
+function startCategoryDrag(event: PointerEvent) {
+  if (event.pointerType !== "mouse" || event.button !== 0 || !categoryViewport.value) return;
+  dragPointerId = event.pointerId;
+  dragStartX = event.clientX;
+  dragStartScroll = categoryViewport.value.scrollLeft;
+  categoryDragged = false;
+}
+
+function moveCategoryDrag(event: PointerEvent) {
+  const viewport = categoryViewport.value;
+  if (!viewport || event.pointerId !== dragPointerId) return;
+  const distance = event.clientX - dragStartX;
+  if (Math.abs(distance) > 4) {
+    if (!categoryDragged) viewport.setPointerCapture(event.pointerId);
+    categoryDragged = true;
+    viewport.classList.add("is-dragging");
+  }
+  if (categoryDragged) {
+    event.preventDefault();
+    viewport.scrollLeft = dragStartScroll - distance;
+  }
+}
+
+function endCategoryDrag(event: PointerEvent) {
+  const viewport = categoryViewport.value;
+  if (!viewport || event.pointerId !== dragPointerId) return;
+  viewport.classList.remove("is-dragging");
+  if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
+  dragPointerId = -1;
+  if (categoryDragged) {
+    suppressCategoryClick = true;
+    window.setTimeout(() => { suppressCategoryClick = false; }, 80);
+  }
 }
 
 function selectCategory(category: ListingCategory | "") {
+  if (suppressCategoryClick) return;
   if (category === currentCategory.value) return;
   updateFilters({ category: category || undefined });
+}
+
+let showcaseTouchX = 0;
+let showcaseTouchY = 0;
+
+function startShowcaseTouch(event: TouchEvent) {
+  showcaseTouchX = event.changedTouches[0].clientX;
+  showcaseTouchY = event.changedTouches[0].clientY;
+}
+
+function endShowcaseTouch(event: TouchEvent) {
+  const distanceX = event.changedTouches[0].clientX - showcaseTouchX;
+  const distanceY = event.changedTouches[0].clientY - showcaseTouchY;
+  if (Math.abs(distanceX) <= 35 || Math.abs(distanceX) <= Math.abs(distanceY)) return;
+  const direction = distanceX < 0 ? 1 : -1;
+  activeShowcaseIndex.value = (activeShowcaseIndex.value + direction + categoryShowcases.length) % categoryShowcases.length;
+  scheduleShowcaseAutoPlay();
+}
+
+const SHOWCASE_INTERVAL = 3000;
+let showcaseTimer: number | undefined;
+
+function stopShowcaseAutoPlay() {
+  if (showcaseTimer !== undefined) window.clearTimeout(showcaseTimer);
+  showcaseTimer = undefined;
+}
+
+function scheduleShowcaseAutoPlay() {
+  stopShowcaseAutoPlay();
+  if (document.hidden || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  showcaseTimer = window.setTimeout(() => {
+    activeShowcaseIndex.value = (activeShowcaseIndex.value + 1) % categoryShowcases.length;
+    scheduleShowcaseAutoPlay();
+  }, SHOWCASE_INTERVAL);
+}
+
+function pauseShowcaseOnHover() {
+  if (window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) stopShowcaseAutoPlay();
+}
+
+function resumeShowcaseOnHover() {
+  if (window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) scheduleShowcaseAutoPlay();
+}
+
+function handleShowcaseVisibility() {
+  if (document.hidden) stopShowcaseAutoPlay();
+  else scheduleShowcaseAutoPlay();
 }
 
 watch(
   () => route.fullPath,
   () => {
     searchInput.value = currentKeyword.value;
-    selectedArea.value = currentArea.value;
     void loadListings();
   },
 );
 
-onMounted(loadListings);
+onMounted(() => {
+  void loadListings();
+  scheduleShowcaseAutoPlay();
+  document.addEventListener("visibilitychange", handleShowcaseVisibility);
+});
 onBeforeUnmount(() => {
   latestRequest += 1;
+  stopShowcaseAutoPlay();
+  document.removeEventListener("visibilitychange", handleShowcaseVisibility);
 });
 </script>
 
@@ -146,6 +285,13 @@ onBeforeUnmount(() => {
         <div class="kind-tabs" role="group" aria-label="帖子类型">
           <button
             type="button"
+            aria-label="看全部帖子"
+            :class="{ active: currentKind === '' }"
+            :aria-pressed="currentKind === ''"
+            @click="selectKind('')"
+          >全部</button>
+          <button
+            type="button"
             aria-label="逛在售"
             :class="{ active: currentKind === 'sell' }"
             :aria-pressed="currentKind === 'sell'"
@@ -159,18 +305,82 @@ onBeforeUnmount(() => {
             @click="selectKind('want')"
           >求购</button>
         </div>
-        <div class="area-filter">
-          <label class="sr-only" for="area-select">交易区域</label>
-          <select id="area-select" v-model="selectedArea" @change="selectArea">
-            <option>全校</option>
-            <option>韵苑</option>
-            <option>紫菘</option>
-            <option>沁苑</option>
-          </select>
+        <div class="area-filter" role="group" aria-label="交易区域">
+          <button
+            v-for="area in areaOptions"
+            :key="area"
+            type="button"
+            :data-testid="`area-${area === '全校' ? 'all' : area}`"
+            :class="{ active: currentArea === area }"
+            :aria-pressed="currentArea === area"
+            @click="selectArea(area)"
+          >{{ area === "全校" ? "全部区域" : area }}</button>
         </div>
       </div>
 
-      <div class="category-filter" role="group" aria-label="物品分类">
+      <section
+        class="market-showcase"
+        aria-label="分类主题漫画"
+        @mouseenter="pauseShowcaseOnHover"
+        @mouseleave="resumeShowcaseOnHover"
+        @touchstart.passive="startShowcaseTouch"
+        @touchend.passive="endShowcaseTouch"
+      >
+        <div class="market-showcase-story">
+          <h2>{{ activeShowcase.title }}</h2>
+          <p>{{ activeShowcase.subtitle }}</p>
+          <svg class="market-showcase-art" viewBox="0 0 150 110" fill="none" stroke="#1D1512" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g v-if="activeShowcase.id === 'life'">
+              <path d="M8 99h134M28 99V85h92v14M72 85V63M51 85h43"/>
+              <path d="m69 63 25-39 23 19-26 20z" fill="#FF8A65"/><circle cx="96" cy="24" r="6" fill="#FF4500"/>
+              <path d="m83 68-16 15M97 66l-2 18M109 61l12 12"/>
+              <path d="M17 85V45h32v40M17 56h32M23 45V31h20v14" fill="#FF4500"/>
+              <path d="M129 85V62M117 62h24l-4 23h-16z" fill="#FF8A65"/>
+            </g>
+            <g v-else-if="activeShowcase.id === 'study'">
+              <circle cx="38" cy="26" r="13" fill="#EFB49B"/><path d="M25 24c2-19 28-20 29 0M18 106V75c0-24 10-35 23-35s22 11 22 35v31M55 64l28 14"/>
+              <path d="M68 43h70l-8 50H76z" fill="#FF4500"/><path d="M103 43v50M68 43l15-9h48l7 9M84 57h38M82 68h20"/>
+            </g>
+            <g v-else-if="activeShowcase.id === 'sports'">
+              <ellipse cx="55" cy="43" rx="29" ry="37" transform="rotate(-28 55 43)" fill="#FF8A65"/>
+              <path d="m72 73 48 34M36 16l44 55M24 31l45 51M27 60l43-36M40 75l39-36M28 20l52 25M20 39l54 24M26 58l43 20"/>
+              <circle cx="119" cy="24" r="15" fill="#FF4500"/><path d="M109 14c10 4 16 12 19 22M130 13c-10 5-17 13-20 23"/>
+            </g>
+            <g v-else-if="activeShowcase.id === 'transport'">
+              <circle cx="32" cy="82" r="25"/><circle cx="116" cy="82" r="25"/>
+              <path d="M32 82 59 43l26 39H32Zm27-39h38l19 39M85 82l23-51M97 31h18M59 43 50 30M42 30h20M32 82h116"/>
+              <circle cx="74" cy="22" r="14" fill="#EFB49B"/><path d="M60 20c0-21 29-22 30 0" fill="#1D1512"/>
+              <path d="m62 39 19-5 17 24-23 8-15-18z" fill="#FF4500"/><path d="m81 36 17 8 12-1M66 61 57 82M77 63l8 19"/>
+            </g>
+            <g v-else-if="activeShowcase.id === 'digital'">
+              <rect x="48" y="8" width="58" height="94" rx="12" fill="#FF8A65"/><path d="M67 18h20M72 92h10M41 55V44a34 34 0 0 1 68 0v11"/>
+              <rect x="29" y="49" width="17" height="31" rx="8" fill="#FF4500"/><rect x="104" y="49" width="17" height="31" rx="8" fill="#FF4500"/>
+              <path d="M20 41c-9 13-9 29 0 42M130 41c9 13 9 29 0 42"/>
+            </g>
+            <g v-else>
+              <path d="M44 62C23 60 11 73 17 87c6 17 31 17 41 3 6-8 10-8 17-2 14 12 35 1 32-16-3-16-23-21-36-9-10 9-18 9-27-1Z" fill="#FF4500"/>
+              <circle cx="56" cy="73" r="9" fill="#F5F1E9"/><path d="m70 64 59-53 10 11L80 74M126 14l6-10 18 16-10 9M85 57l11 11M95 49l11 11M105 41l11 11M115 33l11 11"/>
+              <path d="M22 36V14l19-4v21"/><circle cx="16" cy="37" r="7" fill="#FF8A65"/><circle cx="35" cy="32" r="7" fill="#FF8A65"/>
+            </g>
+          </svg>
+        </div>
+        <div class="market-showcase-products">
+          <div v-for="image in activeShowcase.images" :key="image.src" class="market-showcase-product">
+            <img :src="image.src" :alt="image.alt" draggable="false" decoding="async">
+          </div>
+        </div>
+      </section>
+
+      <div
+        ref="categoryViewport"
+        class="category-filter"
+        role="group"
+        aria-label="物品分类"
+        @pointerdown="startCategoryDrag"
+        @pointermove="moveCategoryDrag"
+        @pointerup="endCategoryDrag"
+        @pointercancel="endCategoryDrag"
+      >
         <button
           v-for="option in categoryOptions"
           :key="option.value || 'all'"
@@ -185,7 +395,7 @@ onBeforeUnmount(() => {
 
     <section class="results-section" aria-live="polite">
       <div class="results-heading">
-        <h2 class="sr-only">{{ currentKind === "sell" ? "在售好物" : "大家正在求购" }}</h2>
+        <h2 class="sr-only">{{ currentKind === "sell" ? "在售好物" : currentKind === "want" ? "大家正在求购" : "全部帖子" }}</h2>
         <span v-if="!loading && !error" class="result-count">{{ page.total }} 条帖子</span>
       </div>
 

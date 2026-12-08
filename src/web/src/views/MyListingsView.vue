@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { api, getErrorMessage } from "../api";
 import type { ListingPage } from "../api";
 import ProductArtwork from "../components/ProductArtwork.vue";
@@ -7,6 +8,7 @@ import { formatArea, formatDate, formatPrice, formatStatus } from "../utils/list
 
 type StatusFilter = "all" | "open" | "closed";
 
+const route = useRoute();
 const page = ref<ListingPage>({ items: [], total: 0 });
 const loading = ref(true);
 const loadingMore = ref(false);
@@ -24,6 +26,9 @@ const filteredItems = computed(() =>
     : page.value.items.filter((item) => item.status === statusFilter.value),
 );
 const hasMore = computed(() => page.value.items.length < page.value.total);
+const justPublishedId = computed(() =>
+  typeof route.query.published === "string" ? route.query.published : "",
+);
 
 function padStat(value: number) {
   return String(value).padStart(2, "0");
@@ -74,9 +79,19 @@ onBeforeUnmount(() => {
   <div class="my-listings-page">
     <header class="page-heading management-heading">
       <p class="eyebrow">MY LISTINGS</p>
-      <h1>我的发布。</h1>
-      <p>你的发布，一目了然。在这个浏览器里发布的帖子，都可以继续管理。</p>
+      <h1>我的发布</h1>
     </header>
+
+    <div
+      v-if="justPublishedId && !loading && !error"
+      class="publish-saved-notice"
+      role="status"
+      data-testid="publish-saved-notice"
+    >
+      <span aria-hidden="true">✓</span>
+      <strong>已存入我的发布</strong>
+      <p>新帖子已加入列表，随时可以修改或标记结束。</p>
+    </div>
 
     <section v-if="!loading && !error" class="management-stats" aria-label="发布统计">
       <div><strong>{{ padStat(page.total) }}</strong><span>全部帖子</span></div>
@@ -112,7 +127,13 @@ onBeforeUnmount(() => {
       </div>
 
       <TransitionGroup v-else tag="ul" name="management-list">
-        <li v-for="(item, index) in filteredItems" :key="item.id" class="my-listing-row" data-testid="my-listing-row">
+        <li
+          v-for="(item, index) in filteredItems"
+          :key="item.id"
+          class="my-listing-row"
+          :class="{ 'is-just-published': item.id === justPublishedId }"
+          data-testid="my-listing-row"
+        >
           <RouterLink
             class="my-listing-thumb"
             :to="{ name: 'listing-edit', params: { id: item.id } }"
@@ -156,3 +177,18 @@ onBeforeUnmount(() => {
     <p class="management-footnote">管理权保存在当前浏览器。已结束帖子仍可通过旧链接查看。</p>
   </div>
 </template>
+
+<style scoped>
+.publish-saved-notice { display: grid; grid-template-columns: 28px auto 1fr; align-items: center; gap: 12px; margin: 0 0 28px; padding: 15px 18px; color: var(--text); background: #ff45000c; border: 1px solid #ff450038; border-radius: 14px; }
+.publish-saved-notice > span { display: grid; place-items: center; width: 28px; height: 28px; color: var(--bg); background: var(--orange); border-radius: 50%; font-size: 13px; font-weight: 850; }
+.publish-saved-notice strong { font-size: 13px; white-space: nowrap; }
+.publish-saved-notice p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.my-listing-row.is-just-published { background: linear-gradient(90deg, #ff45000d, transparent 68%); }
+.my-listing-row.is-just-published .kind-label { color: var(--orange-hover); }
+
+@media (max-width: 600px) {
+  .publish-saved-notice { grid-template-columns: 28px 1fr; gap: 5px 11px; margin-bottom: 22px; padding: 14px; }
+  .publish-saved-notice > span { grid-row: 1 / 3; }
+  .publish-saved-notice p { grid-column: 2; }
+}
+</style>

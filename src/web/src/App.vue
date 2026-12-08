@@ -1,5 +1,18 @@
 <script setup lang="ts">
+import { watch } from "vue";
+import { useRoute } from "vue-router";
+import { publishArrival } from "./components/publish-success-state";
+
+const route = useRoute();
 const isDemo = import.meta.env.VITE_API_MODE !== "http";
+
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.name !== "publish") publishArrival.value = false;
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -26,7 +39,15 @@ const isDemo = import.meta.env.VITE_API_MODE !== "http";
           <RouterLink to="/" exact-active-class="active">首页</RouterLink>
           <RouterLink to="/market" active-class="active">集市</RouterLink>
           <RouterLink to="/publish" active-class="active">发布</RouterLink>
-          <RouterLink to="/me/listings" active-class="active">我的发布</RouterLink>
+          <RouterLink
+            id="my-desktop-nav-target"
+            to="/me/listings"
+            active-class="active"
+            :class="{ 'publish-success-target': publishArrival }"
+          >
+            我的发布
+            <span v-if="publishArrival" class="my-publish-count" aria-hidden="true">1</span>
+          </RouterLink>
         </nav>
 
         <div class="header-actions">
@@ -68,10 +89,25 @@ const isDemo = import.meta.env.VITE_API_MODE !== "http";
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>
         <span>发布</span>
       </RouterLink>
-      <RouterLink to="/me/listings" active-class="active">
+      <RouterLink
+        id="my-mobile-nav-target"
+        to="/me/listings"
+        active-class="active"
+        :class="{ 'publish-success-target': publishArrival }"
+      >
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-5 3-8 8-8s8 3 8 8" /></svg>
         <span>我的</span>
+        <span v-if="publishArrival" class="my-publish-count" aria-hidden="true">1</span>
       </RouterLink>
     </nav>
   </div>
 </template>
+
+<style>
+.site-nav a.publish-success-target,
+.mobile-nav a.publish-success-target { color: var(--orange-hover); }
+.my-publish-count { position: absolute; display: grid; place-items: center; width: 17px; height: 17px; color: #160b06; background: var(--orange); border-radius: 50%; font-size: 9px; font-weight: 850; line-height: 1; }
+.site-nav .my-publish-count { top: 7px; right: -13px; }
+.mobile-nav .publish-success-target { position: relative; }
+.mobile-nav .my-publish-count { top: 0; right: calc(50% - 24px); }
+</style>
