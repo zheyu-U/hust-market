@@ -1,7 +1,9 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
+import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 
 import { ChatDraftModel } from "./drafts.js";
@@ -40,9 +42,10 @@ export interface BuildAppOptions {
   secureCookies?: boolean;
   logger?: boolean;
   draftModel?: ChatDraftModel;
+  webDir?: string;
 }
 
-export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
+export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
   const databasePath =
     options.databasePath ??
@@ -64,6 +67,16 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.register(multipart, {
     limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 0 },
   });
+  const webDir = options.webDir;
+  const indexHtml = webDir ? join(webDir, "index.html") : undefined;
+  if (webDir && indexHtml && existsSync(indexHtml)) {
+    await app.register(fastifyStatic, {
+      root: webDir,
+      index: false,
+      wildcard: false,
+      decorateReply: true,
+    });
+  }
   app.addHook("onClose", async () => {
     db.close();
   });
@@ -207,6 +220,20 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       error: { code: "INTERNAL_ERROR", message: "服务暂时不可用" },
     });
   });
+
+  if (indexHtml && existsSync(indexHtml)) {
+    app.get("/*", (request, reply) => {
+      if (request.url.startsWith("/api/")) {
+        return reply.code(404).send({
+          error: { code: "NOT_FOUND", message: "找不到该接口" },
+        });
+      }
+      return reply
+        .header("Cache-Control", "no-cache")
+        .type("text/html")
+        .sendFile("index.html");
+    });
+  }
 
   app.setNotFoundHandler((_request, reply) => {
     return reply.code(404).send({

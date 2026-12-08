@@ -34,7 +34,7 @@ function ownerCookie(response: { headers: Record<string, string | string[] | und
 
 test("上传、读取并发布自己的图片，其他浏览器不能引用", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "hust-market-images-"));
-  const app = buildApp({ dataDir: directory });
+  const app = await buildApp({ dataDir: directory });
   t.after(async () => {
     await app.close();
     rmSync(directory, { recursive: true, force: true });
@@ -93,7 +93,7 @@ test("上传、读取并发布自己的图片，其他浏览器不能引用", as
 });
 
 test("拒绝伪造图片、超限文件和不存在的图片", async (t) => {
-  const app = buildApp({ databasePath: ":memory:" });
+  const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
 
   const fake = await app.inject({
@@ -118,7 +118,7 @@ test("拒绝伪造图片、超限文件和不存在的图片", async (t) => {
 });
 
 test("拒绝错误上传类型、额外字段和多文件", async (t) => {
-  const app = buildApp({ databasePath: ":memory:" });
+  const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
 
   const wrongType = await app.inject({
@@ -154,7 +154,7 @@ test("拒绝错误上传类型、额外字段和多文件", async (t) => {
 
 test("服务重启后已上传图片仍可读取", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "hust-market-images-"));
-  const first = buildApp({ dataDir: directory });
+  const first = await buildApp({ dataDir: directory });
   const uploaded = await first.inject({
     method: "POST",
     url: "/api/uploads",
@@ -163,7 +163,7 @@ test("服务重启后已上传图片仍可读取", async (t) => {
   const url = uploaded.json().url;
   await first.close();
 
-  const second = buildApp({ dataDir: directory });
+  const second = await buildApp({ dataDir: directory });
   const read = await second.inject({ method: "GET", url });
   assert.equal(read.statusCode, 200);
   assert.deepEqual(read.rawPayload, png);
