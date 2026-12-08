@@ -1,0 +1,26 @@
+{
+  "name": "hust-market",
+  "private": true,
+  "workspaces": [
+    "src/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@hust-market/web",
+    "build": "npm run build --workspace=@hust-market/web",
+    "typecheck": "npm run typecheck --workspace=@hust-market/web",
+    "test": "npm run test --workspace=@hust-market/web",
+    "preview": "npm run preview --workspace=@hust-market/web",
+    "check": "npm test && npm run build && npm audit",
+    "generate:api": "openapi-typescript src/shared/openapi.json -o src/shared/api.generated.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.6.0"
+  },
+  "overrides": {
+    "glob": "^14.0.8",
+    "minimatch": "^11.0.10"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

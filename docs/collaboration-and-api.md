@@ -35,13 +35,13 @@ npm exec -- openapi-typescript src/shared/openapi.json -o src/shared/api.generat
 | 页面动作 | 方法与路径 | 契约入口及对接要点 |
 | --- | --- | --- |
 | 搜物品或求购 | `GET /listings` | `listListings`。默认返回在售，按区域搜不到可清除区域条件。 |
-| 看详情、复制 QQ | `GET /listings/{id}` | `getListing`。使用详情里的 QQ 和当前访问者的 `canEdit`。带身份的响应按访问者隔离缓存。 |
+| 看详情、复制联系方式 | `GET /listings/{id}` | `getListing`。展示详情中选填的 QQ、微信和电话号码，并使用当前访问者的 `canEdit`。带身份的响应按访问者隔离缓存。 |
 | 给帖子添加照片 | `POST /uploads` | `uploadImage`。先传一张取得图片 ID，再用同一 ID 生成草稿或发布。新浏览器先完成首张上传，取得 Cookie 后可继续传图。 |
-| 从文字或图片生成草稿 | `POST /drafts` | `generateDraft`。用户核对后才发布。收到 `503 MODEL_UNAVAILABLE` 时保留原文、图片和手动编辑入口。 |
+| 从文字或图片生成草稿 | `POST /drafts` | `generateDraft`。完整发布字段始终可直接填写，AI 仅作为可选整理工具，用户核对后才发布。收到 `503 MODEL_UNAVAILABLE` 时保留原文、图片和手动编辑入口。 |
 | 确认发布 | `POST /listings` | `createListing`。成功后用响应里的 ID 打开详情。遇到提交结果不明时，先查看“我的发布”。 |
 | 我的发布、改价和标记结束 | `GET /me/listings`、`PATCH /listings/{id}` | `listMyListings`、`updateListing`。售出和已收到共用 `closed`，个人页和旧链接保留记录。 |
 
-金额以分传输。“260 元”写为 `26000`，“带价来”使用 `offer` 和空金额。空金额与免费有不同含义。地点未知传 `null`，“全校”表示清除查询条件。字段和边界以契约为准。
+金额以分传输。“260 元”写为 `26000`，“带价来”使用 `offer` 和空金额。空金额与免费有不同含义。地点未知传 `null`，“全校”表示清除查询条件。分类使用 `ListingCategory`，旧数据缺省时由前端按标题推断。QQ、微信和电话号码均选填且不设置格式校验，可以全部留空。字段和边界以契约为准。
 
 ## 第一次联调
 

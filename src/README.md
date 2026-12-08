@@ -14,6 +14,15 @@
 
 并行开发从[双人协作与接口约定](../docs/collaboration-and-api.md)定位负责的工作线、接口和联调样例。
 
+### 当前前端代码入口
+
+- `web/src/views/`：V2 首页、集市广场、详情、发布、编辑和我的发布六个页面；`/` 为首页，`/market` 为集市。
+- `web/src/components/ListingForm.vue`：出售/求购与新建/编辑共用的完整表单，负责图片、可选 AI 草稿、直接手动填写和差量更新。
+- `web/src/components/ProductArtwork.vue`：与 V2 画板一致的可复用线框物品插画，无照片帖子也能保持完整视觉。
+- `web/src/api/`：同一组 `ListingApi` 方法分别由演示数据和同源 HTTP 客户端实现；通过 `VITE_API_MODE` 切换。演示集市含 PowerBank 契约样例、多地点出售物品与求购需求，他人示例不进入个人管理列表。
+- `web/src/test/`：契约样例、请求格式、金额转换、列表到详情及发布管理完整流程测试。
+- `web/src/styles.css`：遵循项目 `.impeccable.md` 的深夜黑、烈焰橙、开放分栏与移动优先设计。
+
 ## 发帖与管理
 
 访客可直接浏览。首次成功上传图片或发布时由后端生成随机管理凭证，通过持久的 HttpOnly Cookie 识别当前浏览器，服务端保存凭证摘要并校验图片归属和帖子的编辑权限。回到同一浏览器可改价或标记已出。换设备或清除 Cookie 后，首版无法自行找回管理权。QQ 号仅用于联系。
