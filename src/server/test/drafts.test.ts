@@ -33,7 +33,7 @@ function mockModel(t: { after: (run: () => Promise<void>) => void }, handler: Pa
 }
 
 test("未配置模型时草稿返回可手动编辑的 503", async (t) => {
-  const app = buildApp({ databasePath: ":memory:" });
+  const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
   const response = await app.inject({
     method: "POST",
@@ -64,7 +64,7 @@ test("真实 HTTP 模型请求保留重量和报价方式，并验证输入与�
       choices: [{ message: { content: JSON.stringify(racket) } }],
     }));
   });
-  const app = buildApp({
+  const app = await buildApp({
     databasePath: ":memory:",
     draftModel: new ChatDraftModel({ endpoint, model: "test-model", apiKey: "test-key" }),
   });
@@ -80,7 +80,7 @@ test("真实 HTTP 模型请求保留重量和报价方式，并验证输入与�
   assert.equal(authorization, "Bearer test-key");
 
   const directory = mkdtempSync(join(tmpdir(), "hust-market-drafts-"));
-  const imageApp = buildApp({
+  const imageApp = await buildApp({
     dataDir: directory,
     draftModel: new ChatDraftModel({ endpoint, model: "test-model" }),
   });
@@ -128,7 +128,7 @@ test("模型超时、无效输出或非法 JSON 返回统一 503", async (t) => 
   const { endpoint } = await mockModel(t, async (_request, response) => {
     response.end(JSON.stringify({ choices: [{ message: { content: "not json" } }] }));
   });
-  const app = buildApp({
+  const app = await buildApp({
     databasePath: ":memory:",
     draftModel: new ChatDraftModel({ endpoint, model: "test-model" }),
   });

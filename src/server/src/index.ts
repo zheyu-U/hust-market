@@ -6,8 +6,9 @@ const host = process.env.MARKET_HOST ?? "127.0.0.1";
 const port = Number(process.env.MARKET_PORT ?? 3000);
 const dataDir = resolve(process.env.MARKET_DATA_DIR ?? "data");
 const secureCookies = process.env.MARKET_SECURE_COOKIES === "true";
+const webDir = resolve(process.env.MARKET_WEB_DIR ?? "src/web/dist");
 
-const app = buildApp({ dataDir, secureCookies, logger: true });
+const app = await buildApp({ dataDir, secureCookies, logger: true, webDir });
 
 try {
   await app.listen({ host, port });

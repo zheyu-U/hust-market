@@ -30,7 +30,7 @@ function ownerCookie(response: {
 }
 
 test("发布后用另一会话搜索、打开详情，并按 Cookie 区分管理权", async (t) => {
-  const app = buildApp({ databasePath: ":memory:" });
+  const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
 
   const created = await app.inject({
@@ -79,7 +79,7 @@ test("发布后用另一会话搜索、打开详情，并按 Cookie 区分管理
 });
 
 test("默认只查出售，求购和空价格按契约返回", async (t) => {
-  const app = buildApp({ databasePath: ":memory:" });
+  const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
 
   const want: CreateListingInput = {
@@ -112,7 +112,7 @@ test("默认只查出售，求购和空价格按契约返回", async (t) => {
 });
 
 test("非法字段和不存在详情返回契约错误", async (t) => {
-  const app = buildApp({ databasePath: ":memory:" });
+  const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
 
   const invalid = await app.inject({
@@ -140,7 +140,7 @@ test("非法字段和不存在详情返回契约错误", async (t) => {
 });
 
 test("畸形请求体和超大分页偏移不触发内部错误", async (t) => {
-  const app = buildApp({ databasePath: ":memory:" });
+  const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
 
   const malformed = await app.inject({
@@ -163,7 +163,7 @@ test("畸形请求体和超大分页偏移不触发内部错误", async (t) => {
 });
 
 test("我的发布、局部编辑和关闭帖子遵循所有权与状态约束", async (t) => {
-  const app = buildApp({ databasePath: ":memory:" });
+  const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
 
   const anonymous = await app.inject({ method: "GET", url: "/api/me/listings" });
@@ -273,7 +273,7 @@ test("关闭服务后 SQLite 中的帖子仍然存在", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "hust-market-"));
   const databasePath = join(directory, "market.sqlite");
 
-  const first = buildApp({ databasePath });
+  const first = await buildApp({ databasePath });
   const created = await first.inject({
     method: "POST",
     url: "/api/listings",
@@ -282,7 +282,7 @@ test("关闭服务后 SQLite 中的帖子仍然存在", async (t) => {
   assert.equal(created.statusCode, 201);
   await first.close();
 
-  const second = buildApp({ databasePath });
+  const second = await buildApp({ databasePath });
   const page = await second.inject({ method: "GET", url: "/api/listings" });
   assert.equal(page.json().total, 1);
   assert.equal(page.json().items[0].title, powerBank.title);
@@ -290,7 +290,7 @@ test("关闭服务后 SQLite 中的帖子仍然存在", async (t) => {
 });
 
 test("联系方式至少填一项，QQ 需为数字，省略 qq 可用微信发布", async (t) => {
-  const app = buildApp({ databasePath: ":memory:" });
+  const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
 
   const noContact = await app.inject({
@@ -343,7 +343,7 @@ test("联系方式至少填一项，QQ 需为数字，省略 qq 可用微信发�
 });
 
 test("编辑可更新分类和联系方式，不能清空全部联系方式", async (t) => {
-  const app = buildApp({ databasePath: ":memory:" });
+  const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
 
   const created = await app.inject({
@@ -414,7 +414,7 @@ test("旧数据库补列后仍能读取旧帖，并可为旧帖补充新字段",
   `);
   legacy.close();
 
-  const app = buildApp({ databasePath });
+  const app = await buildApp({ databasePath });
   t.after(() => app.close());
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const legacyRow = await app.inject({ method: "GET", url: "/api/listings/legacy-1" });

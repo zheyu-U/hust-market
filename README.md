@@ -35,4 +35,4 @@ npm run dev
 
 在服务器上执行上述安装、构建和启动命令，将 `MARKET_HOST` 设为 `0.0.0.0`，由公网 HTTPS 入口反向代理到 `MARKET_PORT`。反向代理的请求体上限需容纳单张 5 MiB 图片及 multipart 表单开销。HTTPS 环境设置 `MARKET_SECURE_COOKIES=true`，并用进程管理器保持服务运行。部署或升级时保留 `MARKET_DATA_DIR` 指向的目录；重启后帖子和上传图片仍可读取。
 
-部署时，服务端需让非 `/api` 的前端路由回退到 `index.html`，以支持详情、编辑和个人页直接打开；`/api` 仍由 Fastify 处理。公开体验链接尚未配置。
+服务默认从 `src/web/dist` 读取构建后的页面，可用 `MARKET_WEB_DIR` 指向其他目录。非 `/api` 的 GET 请求会回退到 `index.html`，详情、编辑和个人页可直接打开；`/api` 仍由 Fastify 处理。若该目录不存在，服务只提供 API。公开体验链接尚未配置。
