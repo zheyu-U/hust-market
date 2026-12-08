@@ -44,7 +44,7 @@
         ],
         "responses": {
           "200": {
-            "description": "列表为空时 items=[]、total=0。",
+            "description": "没有匹配记录时，items=[] 且 total=0。如果 offset 跳过了全部匹配记录，items 为空，total 仍保留匹配总数。",
             "content": {
               "application/json": {
                 "schema": {"$ref": "#/components/schemas/ListingPage"},
@@ -184,6 +184,32 @@
             }
           },
           "400": {"$ref": "#/components/responses/Invalid"}
+        }
+      }
+    },
+    "/images/{id}": {
+      "get": {
+        "operationId": "getImage",
+        "summary": "读取已上传图片",
+        "description": "公开读取已上传图片，供帖子封面和详情展示。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "#/components/schemas/Id"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "原始图片，响应 Content-Type 与实际上传格式一致。",
+            "content": {
+              "image/jpeg": {"schema": {"type": "string", "format": "binary"}},
+              "image/png": {"schema": {"type": "string", "format": "binary"}},
+              "image/webp": {"schema": {"type": "string", "format": "binary"}}
+            }
+          },
+          "404": {"$ref": "#/components/responses/ImageNotFound"}
         }
       }
     },
@@ -425,7 +451,7 @@
                 "items": {"$ref": "#/components/schemas/Image"}
               },
               "qq": {"$ref": "#/components/schemas/QQ"},
-              "canEdit": {"type": "boolean", "description": "当前浏览器有管理权。"}
+              "canEdit": {"type": "boolean", "description": "当前浏览器拥有该帖的管理权。帖子结束后仍可能为 true，只有 status=open 时可修改帖子字段。"}
             },
             "required": ["description", "sourceText", "images", "qq", "canEdit"]
           }
@@ -438,7 +464,7 @@
             "type": "array",
             "items": {"$ref": "#/components/schemas/ListingSummary"}
           },
-          "total": {"type": "integer", "minimum": 0}
+          "total": {"type": "integer", "minimum": 0, "description": "分页前符合查询条件的记录总数。"}
         },
         "required": ["items", "total"]
       },
@@ -498,6 +524,21 @@
               "typical": {
                 "value": {
                   "error": {"code": "FORBIDDEN", "message": "当前浏览器没有管理权限"}
+                }
+              }
+            }
+          }
+        }
+      },
+      "ImageNotFound": {
+        "description": "图片不存在。",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "examples": {
+              "typical": {
+                "value": {
+                  "error": {"code": "IMAGE_NOT_FOUND", "message": "找不到该图片"}
                 }
               }
             }
