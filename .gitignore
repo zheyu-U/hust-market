@@ -7,4 +7,5 @@ node_modules/
 dist/
 data/
 src/shared/api.generated.d.ts
+coverage/
 *.tsbuildinfo

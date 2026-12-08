@@ -314,7 +314,7 @@
       },
       "Area": {
         "type": ["string", "null"],
-        "description": "交易区域显示名，例如韵苑。未知为 null，全校检索时省略 area 参数。"
+        "description": "物品所在地或交易区域显示名，例如韵苑。未知为 null，全校检索时省略 area 参数。"
       },
       "QQ": {"type": "string", "pattern": "^[0-9]+$", "maxLength": 20, "description": "选填 QQ 号，作为字符串传输，仅允许数字。"},
       "Wechat": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{5,19}$", "description": "选填微信号，字母开头，6-20 位字母、数字、下划线或短横线。"},
@@ -423,9 +423,9 @@
           "area": {"$ref": "#/components/schemas/Area"},
           "price": {"$ref": "#/components/schemas/Price"},
           "imageIds": {"$ref": "#/components/schemas/ImageIds"},
-          "qq": {"$ref": "#/components/schemas/QQ"},
-          "wechat": {"$ref": "#/components/schemas/Wechat"},
-          "phone": {"$ref": "#/components/schemas/Phone"},
+          "qq": {"oneOf": [{"$ref": "#/components/schemas/QQ"}, {"const": ""}]},
+          "wechat": {"oneOf": [{"$ref": "#/components/schemas/Wechat"}, {"const": ""}]},
+          "phone": {"oneOf": [{"$ref": "#/components/schemas/Phone"}, {"const": ""}]},
           "status": {"const": "closed"}
         },
         "required": [],

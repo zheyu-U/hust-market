@@ -369,6 +369,7 @@ test("编辑可更新分类和联系方式，不能清空全部联系方式", as
   const cleared = await app.inject({
     method: "PATCH",
     url: `/api/listings/${id}`,
+    headers: { cookie: owner },
     payload: { qq: "", wechat: "", phone: "" },
   });
   assert.equal(cleared.statusCode, 400);

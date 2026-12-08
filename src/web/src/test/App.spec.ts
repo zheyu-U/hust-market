@@ -1,0 +1,303 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { createMemoryHistory, createRouter } from "vue-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import App from "../App.vue";
+import { installSharedElementTransitions } from "../router";
+import { routes } from "../router/routes";
+
+async function renderAt(path = "/market") {
+  const router = createRouter({ history: createMemoryHistory(), routes });
+  installSharedElementTransitions(router);
+  await router.push(path);
+  await router.isReady();
+
+  const wrapper = mount(App, { attachTo: document.body, global: { plugins: [router] } });
+  await flushPromises();
+  return { wrapper, router };
+}
+
+describe("V2 首页与导航", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  });
+
+  it("独立首页可以进入集市，并继续打开契约充电宝", async () => {
+    const { wrapper, router } = await renderAt("/");
+
+    expect(wrapper.get("#home-title").text()).toBe("好物不毕业");
+    expect(wrapper.get(".home-lead").text()).toBe("让闲置，在校园里继续向前");
+    expect(wrapper.get(".home-hero").text()).not.toContain("HUST LOOP");
+    expect(wrapper.get(".home-market-link").text()).toBe("逛逛集市");
+    expect(wrapper.get(".home-market-link").text()).not.toContain("→");
+    expect(wrapper.get(".ambient-canvas").attributes("aria-hidden")).toBe("true");
+    expect(wrapper.find("[data-testid='listing-link']").exists()).toBe(false);
+
+    const marketLink = wrapper.findAll("a").find((link) => link.text().includes("逛逛集市"));
+    expect(marketLink).toBeDefined();
+    await marketLink!.trigger("click");
+    await flushPromises();
+
+    expect(router.currentRoute.value.name).toBe("market");
+    expect(wrapper.get("[data-testid='listing-link']").text()).toContain("华为充电宝 100W 12000mAh");
+  });
+
+  it("首页品牌视频支持播放控制，并在双人物画面循环无限路径", async () => {
+    const { wrapper } = await renderAt("/");
+
+    const video = wrapper.get<HTMLVideoElement>("[data-testid='brand-video']");
+    expect(video.element.muted).toBe(true);
+    expect(video.attributes("loop")).toBeUndefined();
+    expect(video.attributes("playsinline")).toBeDefined();
+    expect(video.attributes("poster")).toBe("/media/hust-loop-brand-v2-poster.png");
+    expect(wrapper.get("source[type='video/mp4']").attributes("src")).toBe("/media/hust-loop-brand-v2.mp4");
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(wrapper.get("[data-testid='brand-animation']").text()).toContain("好物正在校园里流转");
+
+    await wrapper.get("button[aria-label='暂停品牌动画']").trigger("click");
+
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    expect(wrapper.get("[data-testid='brand-animation']").classes()).toContain("is-paused");
+    expect(wrapper.get("button[aria-label='播放品牌动画']").attributes("aria-pressed")).toBe("true");
+
+    await wrapper.get("button[aria-label='播放品牌动画']").trigger("click");
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
+    expect(wrapper.get("[data-testid='brand-animation']").classes()).not.toContain("is-paused");
+
+    await video.trigger("ended");
+    expect(video.element.currentTime).toBe(7.5);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(3);
+  });
+
+  it("六种集市分类组成无缝循环卡片，并保留可访问的分类入口", async () => {
+    const { wrapper } = await renderAt("/");
+    const carousel = wrapper.get(".home-category-carousel");
+    const groups = carousel.findAll(".category-group");
+
+    expect(groups).toHaveLength(2);
+    expect(wrapper.find(".home-feature-strip").exists()).toBe(false);
+    expect(carousel.find("[data-testid='category-track']").exists()).toBe(true);
+
+    const cards = groups[0]!.findAll(".category-card");
+    expect(cards.map((card) => card.attributes("data-category"))).toEqual([
+      "digital", "books", "sports", "life", "commute", "other",
+    ]);
+    expect(cards.map((card) => card.get(".category-card-header strong").text())).toEqual([
+      "数码电子", "教材书籍", "运动户外", "生活好物", "通勤出行", "其他闲置",
+    ]);
+    expect(groups[0]!.findAll(".category-artwork")).toHaveLength(6);
+    expect(groups[1]!.attributes("aria-hidden")).toBe("true");
+    expect(groups[1]!.findAll(".category-card").every((card) => card.attributes("tabindex") === "-1")).toBe(true);
+    expect(cards.every((card) => card.attributes("href")?.startsWith("/market"))).toBe(true);
+  });
+
+  it("三组首页故事均可切换漫画步骤，且不显示底部说明与播放控制", async () => {
+    const { wrapper } = await renderAt("/");
+
+    expect(wrapper.findAll("[data-testid='home-story-section']")).toHaveLength(3);
+    expect(wrapper.text()).toContain("需求与闲置，在校园里彼此靠近。");
+    expect(wrapper.text()).toContain("交接不是结束，而是下一次使用。");
+    expect(wrapper.text()).toContain("不参与支付或担保交易");
+    expect(wrapper.findAll(".story-footnote, .story-controls")).toHaveLength(0);
+    expect(wrapper.text()).not.toContain("暂停动画");
+    expect(wrapper.text()).not.toContain("从头播放");
+
+    const offer = wrapper.get("[data-story='offer']");
+    await offer.get("[data-step='draft']").trigger("click");
+    expect(offer.get("[data-testid='offer-comic']").attributes("data-stage")).toBe("draft");
+    expect(offer.get("[data-step='draft']").attributes("aria-pressed")).toBe("true");
+
+    const meet = wrapper.get("[data-story='meet']");
+    await meet.get("[data-step='contact']").trigger("click");
+    expect(meet.get("[data-testid='meet-comic']").attributes("data-stage")).toBe("contact");
+
+    const loop = wrapper.get("[data-story='loop']");
+    await loop.get("[data-step='reuse']").trigger("click");
+    expect(loop.get("[data-testid='loop-comic']").attributes("data-stage")).toBe("reuse");
+  });
+
+  it("滚动分区进入视口后渐显，并启用主视觉视差", async () => {
+    const callbacks: IntersectionObserverCallback[] = [];
+    const observedElements: Element[] = [];
+    const observe = vi.fn((element: Element) => { observedElements.push(element); });
+    const unobserve = vi.fn();
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: IntersectionObserverCallback) {
+        callbacks.push(callback);
+      }
+      observe = observe;
+      unobserve = unobserve;
+      disconnect = vi.fn();
+    });
+    const addEventListener = vi.spyOn(window, "addEventListener");
+
+    const { wrapper } = await renderAt("/");
+    const categoryCarousel = wrapper.get(".home-category-carousel");
+
+    expect(observe).toHaveBeenCalledTimes(5);
+    expect(categoryCarousel.classes()).not.toContain("is-visible");
+    expect(addEventListener).toHaveBeenCalledWith("scroll", expect.any(Function), { passive: true });
+
+    const homeCallback = callbacks[observedElements.indexOf(categoryCarousel.element)]!;
+    homeCallback([
+      { isIntersecting: true, target: categoryCarousel.element } as IntersectionObserverEntry,
+    ], { unobserve } as unknown as IntersectionObserver);
+
+    expect(categoryCarousel.classes()).toContain("is-visible");
+    expect(unobserve).toHaveBeenCalledWith(categoryCarousel.element);
+  });
+
+  it("减少动态效果时直接展示滚动分区并关闭视差", async () => {
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+    const addEventListener = vi.spyOn(window, "addEventListener");
+
+    const { wrapper } = await renderAt("/");
+
+    expect(wrapper.findAll("[data-reveal].is-visible")).toHaveLength(2);
+    expect(wrapper.get(".home-page").classes()).not.toContain("motion-ready");
+    expect(addEventListener).not.toHaveBeenCalledWith("scroll", expect.any(Function), { passive: true });
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    expect(wrapper.get("[data-testid='brand-animation']").classes()).toContain("is-paused");
+    expect(wrapper.findAll("[data-story].is-paused")).toHaveLength(3);
+    expect(wrapper.get("button[aria-label='播放品牌动画']").attributes("aria-pressed")).toBe("true");
+  });
+});
+
+describe("集市与详情共享元素转场", () => {
+  it("前进和返回都复用同一张封面，并在结束后清理状态", async () => {
+    const sharedNames: string[] = [];
+    const readSharedName = () => {
+      const cover = document.querySelector<HTMLElement>(".detail-gallery")
+        || document.querySelector<HTMLElement>("[data-listing-id='demo-powerbank'] .listing-cover");
+      return cover?.style.getPropertyValue("view-transition-name") || "";
+    };
+    const startViewTransition = vi.fn((update: () => void | Promise<void>) => {
+      const finished = (async () => {
+        sharedNames.push(readSharedName());
+        await update();
+        sharedNames.push(readSharedName());
+      })();
+      return { finished };
+    });
+    const originalDescriptor = Object.getOwnPropertyDescriptor(document, "startViewTransition");
+    Object.defineProperty(document, "startViewTransition", { configurable: true, value: startViewTransition });
+
+    try {
+      const { wrapper, router } = await renderAt();
+      await wrapper.get("[data-testid='listing-link']").trigger("click");
+      await flushPromises();
+
+      expect(router.currentRoute.value.name).toBe("listing-detail");
+      expect(startViewTransition).toHaveBeenCalledTimes(1);
+      expect(sharedNames).toEqual(["listing-cover", "listing-cover"]);
+      expect(document.documentElement.classList.contains("shared-element-transition")).toBe(false);
+
+      await wrapper.get(".back-link").trigger("click");
+      await flushPromises();
+
+      expect(router.currentRoute.value.name).toBe("market");
+      expect(startViewTransition).toHaveBeenCalledTimes(2);
+      expect(sharedNames.slice(2)).toEqual(["listing-cover", "listing-cover"]);
+      expect(document.documentElement.classList.contains("shared-element-transition")).toBe(false);
+    } finally {
+      if (originalDescriptor) Object.defineProperty(document, "startViewTransition", originalDescriptor);
+      else Reflect.deleteProperty(document, "startViewTransition");
+    }
+  });
+});
+
+describe("第一阶段：集市列表接详情", () => {
+  it("让同一件契约充电宝从列表进入详情", async () => {
+    const { wrapper, router } = await renderAt();
+
+    expect(wrapper.text()).toContain("华为充电宝 100W 12000mAh");
+    expect(wrapper.text()).toContain("¥260");
+    expect(wrapper.text()).toContain("韵苑");
+
+    await wrapper.get("[data-testid='listing-link']").trigger("click");
+    await flushPromises();
+
+    expect(router.currentRoute.value.name).toBe("listing-detail");
+    expect(router.currentRoute.value.params.id).toBe("demo-powerbank");
+    expect(wrapper.get("[data-testid='detail-title']").text()).toBe(
+      "华为充电宝 100W 12000mAh",
+    );
+    expect(wrapper.text()).toContain("¥260");
+    expect(wrapper.text()).toContain("全新未拆封。");
+    expect(wrapper.get("[data-testid='detail-qq']").text()).toBe("00000000");
+  });
+
+  it("详情独立链接可直接打开，并复制卖家 QQ", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+    const { wrapper } = await renderAt("/listings/demo-powerbank");
+    await wrapper.get("[data-testid='copy-qq']").trigger("click");
+    await flushPromises();
+
+    expect(writeText).toHaveBeenCalledWith("00000000");
+    expect(wrapper.get("[data-testid='copy-qq']").text()).toBe("已复制");
+    expect(wrapper.get("[data-testid='copy-qq']").classes()).toContain("copied");
+  });
+
+  it("出售与求购分区展示多地点示例", async () => {
+    const { wrapper } = await renderAt();
+
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(4);
+    expect(wrapper.text()).toContain("线性代数教材 第六版");
+    expect(wrapper.text()).toContain("头戴式降噪耳机");
+    expect(wrapper.text()).toContain("紫菘");
+    expect(wrapper.text()).toContain("沁苑");
+
+    await wrapper.get("button[aria-label='看求购']").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(4);
+    expect(wrapper.text()).toContain("求购操作系统教材");
+    expect(wrapper.text()).toContain("求购护眼台灯");
+    expect(wrapper.text()).toContain("求购校园通勤自行车");
+    expect(wrapper.text()).toContain("求购千兆路由器");
+    expect(wrapper.text()).toContain("地点待确认");
+  });
+
+  it("六个分类可筛选帖子，并在出售求购切换时保留", async () => {
+    const { wrapper, router } = await renderAt("/market?category=study");
+
+    expect(wrapper.findAll(".category-filter button").map((button) => button.text())).toEqual([
+      "全部", "生活用品", "学习用品", "运动娱乐", "交通工具", "数码设备", "其他物品",
+    ]);
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(1);
+    expect(wrapper.text()).toContain("线性代数教材 第六版");
+    expect(wrapper.text()).not.toContain("华为充电宝 100W 12000mAh");
+    expect(wrapper.get("[data-testid='category-study']").attributes("aria-pressed")).toBe("true");
+
+    await wrapper.get("button[aria-label='看求购']").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toMatchObject({ kind: "want", category: "study" });
+    expect(wrapper.text()).toContain("求购操作系统教材");
+    expect(wrapper.text()).not.toContain("求购护眼台灯");
+
+    await wrapper.get("[data-testid='category-life']").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.category).toBe("life");
+    expect(wrapper.text()).toContain("求购护眼台灯");
+    expect(wrapper.text()).not.toContain("求购操作系统教材");
+  });
+
+  it("无结果时仅保留简要提示，并可通过地区框恢复结果", async () => {
+    const { wrapper } = await renderAt("/market?q=华为充电宝");
+
+    await wrapper.get("#area-select").setValue("紫菘");
+    await flushPromises();
+    const emptyState = wrapper.get(".state-panel");
+    expect(emptyState.text()).toContain("这里还没有相关帖子");
+    expect(emptyState.find("p").exists()).toBe(false);
+    expect(emptyState.find(".state-actions").exists()).toBe(false);
+    expect(emptyState.findAll("button, a")).toHaveLength(0);
+
+    await wrapper.get("#area-select").setValue("全校");
+    await flushPromises();
+    expect(wrapper.text()).toContain("华为充电宝 100W 12000mAh");
+  });
+});

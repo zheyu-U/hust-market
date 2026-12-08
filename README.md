@@ -2,7 +2,7 @@
 
 项目仓库见 [zheyu-U/hust-market](https://github.com/zheyu-U/hust-market)。
 
-华中科技大学冰岩黑客松校园赛道作品，产品名暂定。买卖双方可以按物品和交易区域查找出售信息或求购帖，通过 QQ 联系发帖人。发布时可以贴入原话或上传图片，核对草稿后再发布。
+华中科技大学冰岩黑客松校园赛道作品，产品名暂定。买卖双方可以按分类、物品和所在地查找出售信息或求购帖，通过发帖人选填的 QQ、微信或电话号码联系。发布页始终直接展示分类、所在地、价格和联系方式等完整字段，也可以贴入原话或上传图片，使用 AI 整理草稿后核对发布。
 
 ## 项目文档
 
@@ -10,28 +10,29 @@
 - [实现说明](src/README.md)用于记录团队确定的技术方案和代码入口。
 - [双人协作与接口约定](docs/collaboration-and-api.md)列出任务归属、共享组件、API 入口和第一次联调的步骤。
 
-## 运行与部署
+## 本地运行
 
 ### 本地开发
 
-需要 Node.js 26 或更高版本。在仓库根目录安装依赖、构建并启动服务端：
+需要 Node.js 26 或更高版本。在仓库根目录安装依赖后，一条命令可同时启动前端（Vite）和后端（Fastify）：
 
 ```sh
 npm ci
-npm run build
-npm start
+npm run dev
 ```
 
-开发时使用 `npm run dev:server`，修改服务端源码会自动重启；开发环境配置复制 `src/server/.env.example` 为 `src/server/.env`。服务默认监听 `127.0.0.1:3000`，接口前缀为 `/api`；例如 <http://127.0.0.1:3000/api/listings>。
+打开终端中 Vite 给出的本地地址（默认 `127.0.0.1:5173`）。`/` 为首页，`/market` 为集市广场。Vite 开发代理把 `/api` 请求转发到 `http://127.0.0.1:3000`，可用 `API_PROXY_TARGET` 修改。联调真实服务时，在 `src/web/.env.local` 设置 `VITE_API_MODE=http`。
 
-安装依赖后运行 `npm test` 可验证帖子、图片和草稿接口。草稿测试使用本地模拟模型服务，无需配置模型凭据。
+也可以分别启动：`npm run dev:server` 只启动后端，修改服务端源码会自动重启；`npm run dev:web` 只启动前端。开发环境配置复制 `src/server/.env.example` 为 `src/server/.env`。服务默认监听 `127.0.0.1:3000`，接口前缀为 `/api`；例如 <http://127.0.0.1:3000/api/listings>。
+
+安装依赖后运行 `npm test` 可验证前后端。草稿测试使用本地模拟模型服务，无需配置模型凭据。
 
 通过根目录 `npm start` 启动时，可复制根目录 `.env.example` 为 `.env` 调整监听地址、端口、持久化目录和模型配置。`.env` 只保存在本机，不应提交凭据。图片和 SQLite 数据库默认放在根目录的 `data/`，该目录需要持久保留。
 
 草稿使用兼容 Chat Completions 的图文接口。在 `.env` 中设置 `MARKET_MODEL_ENDPOINT`（完整的 `/v1/chat/completions` 地址）、`MARKET_MODEL_NAME`，按服务方要求填写 `MARKET_MODEL_API_KEY`，并可调整 `MARKET_MODEL_TIMEOUT_MS`。未配置、超时或返回内容不可用时，`POST /api/drafts` 返回 `503 MODEL_UNAVAILABLE`，不影响手动填写和发布。
 
-### 比赛部署
+## 比赛部署
 
 在服务器上执行上述安装、构建和启动命令，将 `MARKET_HOST` 设为 `0.0.0.0`，由公网 HTTPS 入口反向代理到 `MARKET_PORT`。反向代理的请求体上限需容纳单张 5 MiB 图片及 multipart 表单开销。HTTPS 环境设置 `MARKET_SECURE_COOKIES=true`，并用进程管理器保持服务运行。部署或升级时保留 `MARKET_DATA_DIR` 指向的目录；重启后帖子和上传图片仍可读取。
 
-当前仓库提供 API 服务，网页端和公开体验链接尚未接入；联调方式见[双人协作与接口约定](docs/collaboration-and-api.md)。
+部署时，服务端需让非 `/api` 的前端路由回退到 `index.html`，以支持详情、编辑和个人页直接打开；`/api` 仍由 Fastify 处理。公开体验链接尚未配置。
