@@ -3,6 +3,7 @@ import type { components } from "@hust-market/shared/api";
 type Schemas = components["schemas"];
 
 export type Kind = Schemas["Kind"];
+export type ListingCategory = Schemas["ListingCategory"];
 export type Status = Schemas["Status"];
 export type Price = Schemas["Price"];
 export type Image = Schemas["Image"];

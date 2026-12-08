@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { buildApp } from "../src/app.js";
@@ -286,5 +287,145 @@ test("关闭服务后 SQLite 中的帖子仍然存在", async (t) => {
   assert.equal(page.json().total, 1);
   assert.equal(page.json().items[0].title, powerBank.title);
   await second.close();
+});
+
+test("联系方式至少填一项，QQ 需为数字，省略 qq 可用微信发布", async (t) => {
+  const app = buildApp({ databasePath: ":memory:" });
+  t.after(() => app.close());
+
+  const noContact = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: { ...powerBank, qq: undefined },
+  });
+  assert.equal(noContact.statusCode, 400);
+  assert.equal(noContact.json().error.field, "qq");
+
+  const badQq = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: { ...powerBank, qq: "abc" },
+  });
+  assert.equal(badQq.statusCode, 400);
+
+  const badWechat = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: { ...powerBank, qq: "12345678", wechat: "123_abc" },
+  });
+  assert.equal(badWechat.statusCode, 400);
+
+  const badPhone = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: { ...powerBank, qq: "12345678", phone: "12345" },
+  });
+  assert.equal(badPhone.statusCode, 400);
+
+  const wechatOnly = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: {
+      ...powerBank,
+      qq: undefined,
+      wechat: "campus_seller",
+      category: "digital",
+    },
+  });
+  assert.equal(wechatOnly.statusCode, 201);
+  assert.equal(wechatOnly.json().qq, undefined);
+  assert.equal(wechatOnly.json().wechat, "campus_seller");
+  assert.equal(wechatOnly.json().category, "digital");
+
+  const feed = await app.inject({ method: "GET", url: "/api/listings" });
+  assert.equal(feed.json().items[0].category, "digital");
+  assert.equal(feed.json().items[0].wechat, undefined);
+});
+
+test("编辑可更新分类和联系方式，不能清空全部联系方式", async (t) => {
+  const app = buildApp({ databasePath: ":memory:" });
+  t.after(() => app.close());
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: powerBank,
+  });
+  const id = created.json().id;
+  const owner = ownerCookie(created);
+
+  const edited = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    headers: { cookie: owner },
+    payload: { category: "life", wechat: "campus_seller", phone: "13800138000" },
+  });
+  assert.equal(edited.statusCode, 200);
+  assert.equal(edited.json().category, "life");
+  assert.equal(edited.json().qq, "00000000");
+  assert.equal(edited.json().wechat, "campus_seller");
+  assert.equal(edited.json().phone, "13800138000");
+
+  const cleared = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    payload: { qq: "", wechat: "", phone: "" },
+  });
+  assert.equal(cleared.statusCode, 400);
+
+  const stillThere = await app.inject({
+    method: "GET",
+    url: `/api/listings/${id}`,
+  });
+  assert.equal(stillThere.json().qq, "00000000");
+});
+
+test("旧数据库补列后仍能读取旧帖，并可为旧帖补充新字段", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "hust-market-"));
+  const databasePath = join(directory, "market.sqlite");
+
+  const legacy = new DatabaseSync(databasePath);
+  legacy.exec(`
+    CREATE TABLE owners (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE listings (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES owners(id),
+      kind TEXT NOT NULL CHECK (kind IN ('sell', 'want')),
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      source_text TEXT NOT NULL
+      ,area TEXT
+      ,price_mode TEXT NOT NULL CHECK (price_mode IN ('amount', 'offer', 'unspecified'))
+      ,amount_fen INTEGER
+      ,qq TEXT NOT NULL
+      ,status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed'))
+      ,created_at TEXT NOT NULL
+      ,updated_at TEXT NOT NULL
+    );
+    INSERT INTO owners VALUES ('owner-1', 'hash-1', '2026-12-01T00:00:00.000Z');
+    INSERT INTO listings VALUES (
+      'legacy-1', 'owner-1', 'sell', '旧帖子', '旧描述', '旧原话', NULL, 'unspecified', NULL, '00000000', 'open', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'
+    );
+  `);
+  legacy.close();
+
+  const app = buildApp({ databasePath });
+  t.after(() => app.close());
   t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const legacyRow = await app.inject({ method: "GET", url: "/api/listings/legacy-1" });
+  assert.equal(legacyRow.statusCode, 200);
+  assert.equal(legacyRow.json().title, "旧帖子");
+  assert.equal(legacyRow.json().qq, "00000000");
+  assert.equal(legacyRow.json().category, undefined);
+
+  const edited = await app.inject({
+    method: "PATCH",
+    url: "/api/listings/legacy-1",
+    payload: { qq: "12345678" },
+  });
+  assert.equal(edited.statusCode, 401);
 });
