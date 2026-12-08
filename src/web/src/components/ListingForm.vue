@@ -151,10 +151,27 @@ function buildPrice(): Price | null {
 function validate(price: Price | null): string {
   if (!title.value.trim()) return "请填写物品名称。";
   if (title.value.trim().length > 100) return "物品名称不能超过 100 个字符。";
+  if (!qq.value.trim() && !wechat.value.trim() && !phone.value.trim()) {
+    return "请至少填写一种联系方式。";
+  }
+  if (qq.value.trim() && !/^[0-9]+$/.test(qq.value.trim())) {
+    return "QQ 号只能是数字。";
+  }
+  if (wechat.value.trim() && !/^[A-Za-z][A-Za-z0-9_-]{5,19}$/.test(wechat.value.trim())) {
+    return "微信号需以字母开头，6-20 位字母、数字、下划线或短横线。";
+  }
+  if (phone.value.trim() && !/^1[0-9]{10}$/.test(phone.value.trim())) {
+    return "请输入有效的大陆手机号码。";
+  }
   if (priceMode.value === "amount" && price === null) {
     return "请输入有效金额，最多保留两位小数。";
   }
   return "";
+}
+
+function optionalContact(value: string): string | undefined {
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
 }
 
 function createPayload(price: Price): CreateListing {
@@ -167,9 +184,9 @@ function createPayload(price: Price): CreateListing {
     area: area.value || null,
     price,
     imageIds: images.value.map((image) => image.id),
-    qq: qq.value.trim(),
-    wechat: wechat.value.trim(),
-    phone: phone.value.trim(),
+    qq: optionalContact(qq.value),
+    wechat: optionalContact(wechat.value),
+    phone: optionalContact(phone.value),
   };
 }
 
@@ -184,9 +201,9 @@ function createUpdatePayload(payload: CreateListing): UpdateListing {
   if (payload.sourceText !== initial.sourceText) update.sourceText = payload.sourceText;
   if (payload.area !== initial.area) update.area = payload.area;
   if (JSON.stringify(payload.price) !== JSON.stringify(initial.price)) update.price = payload.price;
-  if (payload.qq !== (initial.qq || "")) update.qq = payload.qq;
-  if (payload.wechat !== (initial.wechat || "")) update.wechat = payload.wechat;
-  if (payload.phone !== (initial.phone || "")) update.phone = payload.phone;
+  if ((payload.qq ?? "") !== (initial.qq || "")) update.qq = payload.qq ?? "";
+  if ((payload.wechat ?? "") !== (initial.wechat || "")) update.wechat = payload.wechat ?? "";
+  if ((payload.phone ?? "") !== (initial.phone || "")) update.phone = payload.phone ?? "";
   if (JSON.stringify(payload.imageIds) !== JSON.stringify(initial.images.map((image) => image.id))) {
     update.imageIds = payload.imageIds;
   }
@@ -404,8 +421,8 @@ async function submit() {
         </div>
 
         <fieldset class="contact-fields field-full">
-          <legend>联系方式 <span>均选填</span></legend>
-          <p>QQ、微信、电话号码均可留空，填写后会展示在帖子详情中。</p>
+          <legend>联系方式 <span>至少填一项</span></legend>
+          <p>QQ、微信、电话号码至少填写一项，填写后会展示在帖子详情中。</p>
           <div class="contact-fields-grid">
             <div class="field-group">
               <label for="listing-qq">QQ</label>

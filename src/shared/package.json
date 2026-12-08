@@ -1,0 +1,17 @@
+{
+  "name": "@hust-market/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": {
+      "types": "./api.generated.d.ts"
+    },
+    "./contract": "./openapi.json"
+  },
+  "scripts": {
+    "generate": "openapi-typescript openapi.json -o api.generated.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.0.0"
+  }
+}

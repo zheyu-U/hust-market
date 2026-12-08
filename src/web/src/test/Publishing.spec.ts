@@ -117,9 +117,9 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     await wrapper.get("[data-testid='area-input']").setValue("沁苑");
     await wrapper.get("[data-testid='price-mode']").setValue("amount");
     await wrapper.get("[data-testid='amount-input']").setValue("129.9");
-    await wrapper.get("[data-testid='qq-input']").setValue("loop-qq");
+    await wrapper.get("[data-testid='qq-input']").setValue("12345678");
     await wrapper.get("[data-testid='wechat-input']").setValue("loop-campus");
-    await wrapper.get("[data-testid='phone-input']").setValue("138-0000-0000");
+    await wrapper.get("[data-testid='phone-input']").setValue("13800138000");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
 
@@ -132,16 +132,16 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
 
     expect(router.currentRoute.value.name).toBe("listing-detail");
     expect(wrapper.get("[data-testid='detail-category']").text()).toBe("数码设备");
-    expect(wrapper.get("[data-testid='detail-qq']").text()).toBe("loop-qq");
+    expect(wrapper.get("[data-testid='detail-qq']").text()).toBe("12345678");
     expect(wrapper.get("[data-testid='detail-wechat']").text()).toBe("loop-campus");
-    expect(wrapper.get("[data-testid='detail-phone']").text()).toBe("138-0000-0000");
+    expect(wrapper.get("[data-testid='detail-phone']").text()).toBe("13800138000");
     expect(wrapper.text()).toContain("沁苑");
     expect(wrapper.text()).toContain("¥129.90");
 
     const saved = await api.getListing("demo-listing-1");
     expect(saved.category).toBe("digital");
     expect(saved.wechat).toBe("loop-campus");
-    expect(saved.phone).toBe("138-0000-0000");
+    expect(saved.phone).toBe("13800138000");
     const filtered = await api.listListings({ kind: "sell", category: "digital", q: "机械键盘" });
     expect(filtered.items.some((item) => item.id === saved.id)).toBe(true);
 
@@ -149,7 +149,7 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     await flushPromises();
     expect((wrapper.get("[data-testid='category-input']").element as HTMLSelectElement).value).toBe("digital");
     expect((wrapper.get("[data-testid='wechat-input']").element as HTMLInputElement).value).toBe("loop-campus");
-    expect((wrapper.get("[data-testid='phone-input']").element as HTMLInputElement).value).toBe("138-0000-0000");
+    expect((wrapper.get("[data-testid='phone-input']").element as HTMLInputElement).value).toBe("13800138000");
 
     await wrapper.get("[data-testid='wechat-input']").setValue("loop-updated");
     await wrapper.get("[data-testid='phone-input']").setValue("");
@@ -167,6 +167,7 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
 
     await wrapper.get("[data-testid='title-input']").setValue("飞行测试物品");
     await wrapper.get("[data-testid='area-input']").setValue("韵苑");
+    await wrapper.get("[data-testid='qq-input']").setValue("12345678");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
 
@@ -197,6 +198,7 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     const { wrapper, router } = await renderAt("/publish");
 
     await wrapper.get("[data-testid='title-input']").setValue("减少动态效果测试");
+    await wrapper.get("[data-testid='qq-input']").setValue("12345678");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
 
@@ -211,19 +213,16 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     expect(wrapper.get("[data-testid='publish-saved-notice']").text()).toContain("已存入我的发布");
   });
 
-  it("联系方式全部留空也能发布", async () => {
+  it("联系方式全部留空时阻止发布并提示", async () => {
     const { wrapper, router } = await renderAt("/publish?q=出闲置台灯");
 
     await wrapper.get("[data-testid='title-input']").setValue("闲置台灯");
     await wrapper.get("[data-testid='category-input']").setValue("life");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    await skipPublishAndOpenDetail({ wrapper, router });
 
-    expect(router.currentRoute.value.name).toBe("listing-detail");
-    expect(wrapper.get(".contact-empty").text()).toBe("发帖人暂未留下联系方式。");
-    expect(wrapper.find("[data-testid='detail-qq']").exists()).toBe(false);
-    expect(wrapper.find("[data-testid='copy-qq']").exists()).toBe(false);
+    expect(router.currentRoute.value.name).toBe("publish");
+    expect(wrapper.text()).toContain("请至少填写一种联系方式。");
   });
 
   it("我的发布移除状态右侧操作，并可点击物品图片进入编辑", async () => {

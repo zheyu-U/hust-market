@@ -1,26 +1,28 @@
 {
   "name": "hust-market",
   "private": true,
+  "version": "0.1.0",
   "workspaces": [
-    "src/web"
+    "src/web",
+    "src/server",
+    "src/shared"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace=@hust-market/web",
-    "build": "npm run build --workspace=@hust-market/web",
-    "typecheck": "npm run typecheck --workspace=@hust-market/web",
-    "test": "npm run test --workspace=@hust-market/web",
-    "preview": "npm run preview --workspace=@hust-market/web",
-    "check": "npm test && npm run build && npm audit",
-    "generate:api": "openapi-typescript src/shared/openapi.json -o src/shared/api.generated.d.ts"
+    "dev": "concurrently -n web,server -c blue,green \"npm run dev -w @hust-market/web\" \"npm run dev:server\"",
+    "dev:web": "npm run dev -w @hust-market/web",
+    "dev:server": "npm run generate -w @hust-market/shared && npm run dev -w @hust-market/server",
+    "build": "npm run generate -w @hust-market/shared && npm run build -w @hust-market/web && npm run build -w @hust-market/server",
+    "typecheck": "npm run typecheck -w @hust-market/web",
+    "start": "node --env-file-if-exists=.env src/server/dist/src/index.js",
+    "test": "npm run generate -w @hust-market/shared && npm run test -w @hust-market/web && npm run test -w @hust-market/server",
+    "preview": "npm run preview -w @hust-market/web",
+    "generate": "npm run generate -w @hust-market/shared",
+    "check": "npm test && npm run build && npm audit"
   },
   "devDependencies": {
-    "openapi-typescript": "^7.6.0"
-  },
-  "overrides": {
-    "glob": "^14.0.8",
-    "minimatch": "^11.0.10"
+    "concurrently": "^9.1.0"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=26"
   }
 }
