@@ -307,11 +307,18 @@
         "enum": ["open", "closed"],
         "description": "closed 对出售显示已出，对求购显示已收到。"
       },
+      "ListingCategory": {
+        "type": "string",
+        "enum": ["life", "study", "sports", "transport", "digital", "other"],
+        "description": "生活用品、学习用品、运动娱乐、交通工具、数码设备或其他物品。旧数据可省略，由前端按标题推断。"
+      },
       "Area": {
         "type": ["string", "null"],
-        "description": "交易区域显示名，例如韵苑。未知为 null，全校检索时省略 area 参数。"
+        "description": "物品所在地或交易区域显示名，例如韵苑。未知为 null，全校检索时省略 area 参数。"
       },
-      "QQ": {"type": "string", "pattern": "^[0-9]+$", "description": "发布者填写的联系号码，作为字符串传输。"},
+      "QQ": {"type": "string", "pattern": "^[0-9]+$", "maxLength": 20, "description": "选填 QQ 号，作为字符串传输，仅允许数字。"},
+      "Wechat": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{5,19}$", "description": "选填微信号，字母开头，6-20 位字母、数字、下划线或短横线。"},
+      "Phone": {"type": "string", "pattern": "^1[0-9]{10}$", "description": "选填手机号码。"},
       "Price": {
         "oneOf": [
           {
@@ -391,20 +398,7 @@
         "type": "object",
         "properties": {
           "kind": {"$ref": "#/components/schemas/Kind"},
-          "title": {"type": "string", "minLength": 1, "maxLength": 100},
-          "description": {"type": "string"},
-          "sourceText": {"type": "string"},
-          "area": {"$ref": "#/components/schemas/Area"},
-          "price": {"$ref": "#/components/schemas/Price"},
-          "imageIds": {"$ref": "#/components/schemas/ImageIds"},
-          "qq": {"$ref": "#/components/schemas/QQ"}
-        },
-        "required": ["kind", "title", "description", "sourceText", "area", "price", "imageIds", "qq"],
-        "additionalProperties": false
-      },
-      "UpdateListing": {
-        "type": "object",
-        "properties": {
+          "category": {"$ref": "#/components/schemas/ListingCategory"},
           "title": {"type": "string", "minLength": 1, "maxLength": 100},
           "description": {"type": "string"},
           "sourceText": {"type": "string"},
@@ -412,6 +406,26 @@
           "price": {"$ref": "#/components/schemas/Price"},
           "imageIds": {"$ref": "#/components/schemas/ImageIds"},
           "qq": {"$ref": "#/components/schemas/QQ"},
+          "wechat": {"$ref": "#/components/schemas/Wechat"},
+          "phone": {"$ref": "#/components/schemas/Phone"}
+        },
+        "required": ["kind", "title", "description", "sourceText", "area", "price", "imageIds"],
+        "description": "联系方式至少填写一项。qq 仅允许数字，wechat 需符合微信号的字母数字规则，phone 为大陆手机号。",
+        "additionalProperties": false
+      },
+      "UpdateListing": {
+        "type": "object",
+        "properties": {
+          "category": {"$ref": "#/components/schemas/ListingCategory"},
+          "title": {"type": "string", "minLength": 1, "maxLength": 100},
+          "description": {"type": "string"},
+          "sourceText": {"type": "string"},
+          "area": {"$ref": "#/components/schemas/Area"},
+          "price": {"$ref": "#/components/schemas/Price"},
+          "imageIds": {"$ref": "#/components/schemas/ImageIds"},
+          "qq": {"oneOf": [{"$ref": "#/components/schemas/QQ"}, {"const": ""}]},
+          "wechat": {"oneOf": [{"$ref": "#/components/schemas/Wechat"}, {"const": ""}]},
+          "phone": {"oneOf": [{"$ref": "#/components/schemas/Phone"}, {"const": ""}]},
           "status": {"const": "closed"}
         },
         "required": [],
@@ -419,13 +433,14 @@
         "minProperties": 1,
         "if": {"required": ["status"]},
         "then": {"maxProperties": 1},
-        "description": "仅发送变更字段。结束操作只发送 status=closed，重复结束返回当前详情。"
+        "description": "仅发送变更字段。结束操作只发送 status=closed，重复结束返回当前详情。qq、wechat、phone 至少保留一项，编辑后不能为空。"
       },
       "ListingSummary": {
         "type": "object",
         "properties": {
           "id": {"$ref": "#/components/schemas/Id"},
           "kind": {"$ref": "#/components/schemas/Kind"},
+          "category": {"$ref": "#/components/schemas/ListingCategory"},
           "title": {"type": "string", "minLength": 1, "maxLength": 100},
           "price": {"$ref": "#/components/schemas/Price"},
           "area": {"$ref": "#/components/schemas/Area"},
@@ -451,9 +466,11 @@
                 "items": {"$ref": "#/components/schemas/Image"}
               },
               "qq": {"$ref": "#/components/schemas/QQ"},
+              "wechat": {"$ref": "#/components/schemas/Wechat"},
+              "phone": {"$ref": "#/components/schemas/Phone"},
               "canEdit": {"type": "boolean", "description": "当前浏览器拥有该帖的管理权。帖子结束后仍可能为 true，只有 status=open 时可修改帖子字段。"}
             },
-            "required": ["description", "sourceText", "images", "qq", "canEdit"]
+            "required": ["description", "sourceText", "images", "canEdit"]
           }
         ]
       },
@@ -623,9 +640,10 @@
     },
     "examples": {
       "PowerBankInput": {
-        "summary": "人工核对后的充电宝发布请求；全零 QQ 用于测试。",
+        "summary": "人工核对后的充电宝发布请求；全零 QQ 用于测试，分类与微信、电话均可省略。",
         "value": {
           "kind": "sell",
+          "category": "digital",
           "title": "华为充电宝 100W 12000mAh",
           "description": "全新未拆封。",
           "sourceText": "260r 出华为 100W 充电宝 12000mAh，全新未拆封",
@@ -640,6 +658,7 @@
         "value": {
           "id": "demo-powerbank",
           "kind": "sell",
+          "category": "digital",
           "title": "华为充电宝 100W 12000mAh",
           "price": {"mode": "amount", "amountFen": 26000},
           "area": "韵苑",
@@ -655,12 +674,13 @@
         }
       },
       "PowerBankPage": {
-        "summary": "另一台设备看到的列表。",
+        "summary": "另一台设备看到的列表。分类为空表示旧数据，由前端按标题推断。",
         "value": {
           "items": [
             {
               "id": "demo-powerbank",
               "kind": "sell",
+              "category": "digital",
               "title": "华为充电宝 100W 12000mAh",
               "price": {"mode": "amount", "amountFen": 26000},
               "area": "韵苑",

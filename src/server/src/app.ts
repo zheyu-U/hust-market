@@ -72,6 +72,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     "/api/listings",
     { schema: { body: createListingSchema } },
     async (request, reply) => {
+      if (!request.body.qq && !request.body.wechat && !request.body.phone) {
+        throw invalidInput("qq");
+      }
       const ownerId = owners.ensure(request, reply);
       const id = db.createListing(ownerId, request.body);
       const listing = db.getListing(id, ownerId);

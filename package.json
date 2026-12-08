@@ -3,15 +3,24 @@
   "private": true,
   "version": "0.1.0",
   "workspaces": [
+    "src/web",
     "src/server",
     "src/shared"
   ],
   "scripts": {
-    "build": "npm run generate -w @hust-market/shared && npm run build -w @hust-market/server",
+    "dev": "concurrently -n web,server -c blue,green \"npm run dev -w @hust-market/web\" \"npm run dev:server\"",
+    "dev:web": "npm run dev -w @hust-market/web",
     "dev:server": "npm run generate -w @hust-market/shared && npm run dev -w @hust-market/server",
+    "build": "npm run generate -w @hust-market/shared && npm run build -w @hust-market/web && npm run build -w @hust-market/server",
+    "typecheck": "npm run typecheck -w @hust-market/web",
     "start": "node --env-file-if-exists=.env src/server/dist/src/index.js",
-    "test": "npm run generate -w @hust-market/shared && npm run test -w @hust-market/server",
-    "generate": "npm run generate -w @hust-market/shared"
+    "test": "npm run generate -w @hust-market/shared && npm run test -w @hust-market/web && npm run test -w @hust-market/server",
+    "preview": "npm run preview -w @hust-market/web",
+    "generate": "npm run generate -w @hust-market/shared",
+    "check": "npm test && npm run build && npm audit"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
   },
   "engines": {
     "node": ">=26"

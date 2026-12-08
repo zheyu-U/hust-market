@@ -6,6 +6,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { ApiError, invalidInput, notFound } from "./errors.js";
 import type {
   CreateListingInput,
+  ListingCategory,
   UpdateListingInput,
   PageQuery,
   Image,
@@ -22,13 +23,16 @@ interface ListingRow {
   id: string;
   owner_id: string;
   kind: Kind;
+  category: ListingCategory | null;
   title: string;
   description: string;
   source_text: string;
   area: string | null;
   price_mode: Price["mode"];
   amount_fen: number | null;
-  qq: string;
+  qq: string | null;
+  wechat: string | null;
+  phone: string | null;
   status: Status;
   created_at: string;
   updated_at: string;
@@ -52,6 +56,7 @@ function summaryOf(row: SummaryRow): ListingSummary {
   return {
     id: row.id,
     kind: row.kind,
+    category: row.category ?? undefined,
     title: row.title,
     price: priceOf(row),
     area: row.area,
@@ -68,6 +73,22 @@ function escapeLike(value: string): string {
 
 function sqliteOffset(offset: number): number {
   return Math.min(offset, Number.MAX_SAFE_INTEGER);
+}
+
+function normalizeContacts(input: {
+  qq?: string | null;
+  wechat?: string | null;
+  phone?: string | null;
+}): { qq: string | null; wechat: string | null; phone: string | null } {
+  const blank = (value: string | null | undefined): string | null => {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : null;
+  };
+  return {
+    qq: blank(input.qq),
+    wechat: blank(input.wechat),
+    phone: blank(input.phone),
+  };
 }
 
 export class MarketDatabase {
@@ -106,13 +127,16 @@ export class MarketDatabase {
         id TEXT PRIMARY KEY,
         owner_id TEXT NOT NULL REFERENCES owners(id),
         kind TEXT NOT NULL CHECK (kind IN ('sell', 'want')),
+        category TEXT CHECK (category IN ('life', 'study', 'sports', 'transport', 'digital', 'other') OR category IS NULL),
         title TEXT NOT NULL,
         description TEXT NOT NULL,
         source_text TEXT NOT NULL,
         area TEXT,
         price_mode TEXT NOT NULL CHECK (price_mode IN ('amount', 'offer', 'unspecified')),
         amount_fen INTEGER,
-        qq TEXT NOT NULL,
+        qq TEXT,
+        wechat TEXT,
+        phone TEXT,
         status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -130,6 +154,16 @@ export class MarketDatabase {
       CREATE INDEX IF NOT EXISTS listings_owner
         ON listings(owner_id, created_at DESC, id DESC);
     `);
+    const columns = new Set(
+      (this.db.prepare("PRAGMA table_info(listings)").all() as { name: string }[]).map(
+        (column) => column.name,
+      ),
+    );
+    for (const column of ["category", "wechat", "phone"] as const) {
+      if (!columns.has(column)) {
+        this.db.exec(`ALTER TABLE listings ADD COLUMN ${column} TEXT`);
+      }
+    }
   }
 
   close(): void {
@@ -200,27 +234,31 @@ export class MarketDatabase {
     const now = new Date().toISOString();
     const amountFen =
       input.price.mode === "amount" ? input.price.amountFen : null;
+    const contacts = normalizeContacts(input);
 
     this.db.exec("BEGIN IMMEDIATE");
     try {
       this.db
         .prepare(
           `INSERT INTO listings (
-            id, owner_id, kind, title, description, source_text, area,
-            price_mode, amount_fen, qq, status, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
+            id, owner_id, kind, category, title, description, source_text, area,
+            price_mode, amount_fen, qq, wechat, phone, status, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
         )
         .run(
           id,
           ownerId,
           input.kind,
+          input.category ?? null,
           input.title,
           input.description,
           input.sourceText,
           input.area,
           input.price.mode,
           amountFen,
-          input.qq,
+          contacts.qq,
+          contacts.wechat,
+          contacts.phone,
           now,
           now,
         );
@@ -316,7 +354,16 @@ export class MarketDatabase {
       ? this.ownedImageIds(ownerId, input.imageIds)
       : null;
     const now = new Date().toISOString();
+    const contacts = normalizeContacts({
+      qq: input.qq === undefined ? current.qq : input.qq,
+      wechat: input.wechat === undefined ? current.wechat : input.wechat,
+      phone: input.phone === undefined ? current.phone : input.phone,
+    });
+    if (!contacts.qq && !contacts.wechat && !contacts.phone) {
+      throw invalidInput("qq");
+    }
     const next = {
+      category: input.category === undefined ? current.category : input.category,
       title: input.title ?? current.title,
       description: input.description ?? current.description,
       sourceText: input.sourceText ?? current.source_text,
@@ -327,7 +374,6 @@ export class MarketDatabase {
           ? input.price.amountFen
           : null
         : current.amount_fen,
-      qq: input.qq ?? current.qq,
       status: input.status ?? current.status,
     };
 
@@ -336,7 +382,8 @@ export class MarketDatabase {
       this.db
         .prepare(
           `UPDATE listings SET title = ?, description = ?, source_text = ?,
-           area = ?, price_mode = ?, amount_fen = ?, qq = ?, status = ?, updated_at = ?
+           area = ?, price_mode = ?, amount_fen = ?, category = ?, qq = ?, wechat = ?, phone = ?,
+           status = ?, updated_at = ?
            WHERE id = ?`,
         )
         .run(
@@ -346,7 +393,10 @@ export class MarketDatabase {
           next.area,
           next.priceMode,
           next.amountFen,
-          next.qq,
+          next.category ?? null,
+          contacts.qq,
+          contacts.wechat,
+          contacts.phone,
           next.status,
           now,
           id,
@@ -392,7 +442,9 @@ export class MarketDatabase {
       description: row.description,
       sourceText: row.source_text,
       images,
-      qq: row.qq,
+      qq: row.qq ?? undefined,
+      wechat: row.wechat ?? undefined,
+      phone: row.phone ?? undefined,
       canEdit: ownerId !== null && ownerId === row.owner_id,
     };
   }
