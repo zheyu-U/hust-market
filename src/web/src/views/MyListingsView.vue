@@ -29,6 +29,10 @@ const hasMore = computed(() => page.value.items.length < page.value.total);
 const justPublishedId = computed(() =>
   typeof route.query.published === "string" ? route.query.published : "",
 );
+const publishConfirmed = computed(() =>
+  Boolean(justPublishedId.value)
+  && page.value.items.some((item) => item.id === justPublishedId.value),
+);
 
 function padStat(value: number) {
   return String(value).padStart(2, "0");
@@ -83,7 +87,7 @@ onBeforeUnmount(() => {
     </header>
 
     <div
-      v-if="justPublishedId && !loading && !error"
+      v-if="publishConfirmed && !loading && !error"
       class="publish-saved-notice"
       role="status"
       data-testid="publish-saved-notice"

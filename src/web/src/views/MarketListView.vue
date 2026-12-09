@@ -61,6 +61,7 @@ const categoryShowcases: Array<{
 const activeShowcaseIndex = ref(0);
 const activeShowcase = computed(() => categoryShowcases[activeShowcaseIndex.value]);
 const categoryViewport = ref<HTMLElement>();
+const showcasePaused = ref(false);
 
 const searchInput = ref(currentKeyword.value);
 const page = ref<ListingPage>({ items: [], total: 0 });
@@ -69,6 +70,7 @@ const loadingMore = ref(false);
 const error = ref("");
 const loadMoreError = ref("");
 const PAGE_SIZE = 20;
+const API_PAGE_LIMIT = 50;
 let latestRequest = 0;
 
 async function requestListings(offset: number, limit: number): Promise<ListingPage> {
@@ -81,9 +83,28 @@ async function requestListings(offset: number, limit: number): Promise<ListingPa
     return api.listListings({ ...filters, kind: currentKind.value, limit, offset });
   }
 
-  const pages = await Promise.all((["sell", "want"] as const).map((kind) =>
-    api.listListings({ ...filters, kind, limit: offset + limit, offset: 0 }),
-  ));
+  const target = offset + limit;
+  const pages = await Promise.all((["sell", "want"] as const).map(async (kind) => {
+    const items: ListingPage["items"] = [];
+    let fetched = 0;
+    let available = 0;
+
+    do {
+      const batch = await api.listListings({
+        ...filters,
+        kind,
+        limit: Math.min(API_PAGE_LIMIT, target - fetched),
+        offset: fetched,
+      });
+      items.push(...batch.items);
+      available = batch.total;
+      if (batch.items.length === 0) break;
+      fetched += batch.items.length;
+    } while (fetched < available && fetched < target);
+
+    return { items, total: available };
+  }));
+
   const items = pages
     .flatMap((result) => result.items)
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id))
@@ -225,7 +246,13 @@ function stopShowcaseAutoPlay() {
 
 function scheduleShowcaseAutoPlay() {
   stopShowcaseAutoPlay();
-  if (document.hidden || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  if (
+    showcasePaused.value
+    || document.hidden
+    || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  ) {
+    return;
+  }
   showcaseTimer = window.setTimeout(() => {
     activeShowcaseIndex.value = (activeShowcaseIndex.value + 1) % categoryShowcases.length;
     scheduleShowcaseAutoPlay();
@@ -233,16 +260,29 @@ function scheduleShowcaseAutoPlay() {
 }
 
 function pauseShowcaseOnHover() {
-  if (window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) stopShowcaseAutoPlay();
+  if (!showcasePaused.value && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) {
+    stopShowcaseAutoPlay();
+  }
 }
 
 function resumeShowcaseOnHover() {
-  if (window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) scheduleShowcaseAutoPlay();
+  if (!showcasePaused.value && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) {
+    scheduleShowcaseAutoPlay();
+  }
+}
+
+function toggleShowcasePaused() {
+  showcasePaused.value = !showcasePaused.value;
+  if (showcasePaused.value) {
+    stopShowcaseAutoPlay();
+    return;
+  }
+  scheduleShowcaseAutoPlay();
 }
 
 function handleShowcaseVisibility() {
   if (document.hidden) stopShowcaseAutoPlay();
-  else scheduleShowcaseAutoPlay();
+  else if (!showcasePaused.value) scheduleShowcaseAutoPlay();
 }
 
 watch(
@@ -369,6 +409,18 @@ onBeforeUnmount(() => {
             <img :src="image.src" :alt="image.alt" draggable="false" decoding="async">
           </div>
         </div>
+        <button
+          class="market-showcase-toggle"
+          type="button"
+          data-testid="showcase-toggle"
+          :aria-label="showcasePaused ? '继续分类主题轮播' : '暂停分类主题轮播'"
+          :aria-pressed="showcasePaused"
+          @click="toggleShowcasePaused"
+        >
+          <svg v-if="showcasePaused" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z" fill="currentColor" stroke="none" /></svg>
+          <svg v-else viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg>
+          <span>{{ showcasePaused ? "继续" : "暂停" }}</span>
+        </button>
       </section>
 
       <div

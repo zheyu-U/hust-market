@@ -213,6 +213,14 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     expect(wrapper.get("[data-testid='publish-saved-notice']").text()).toContain("已存入我的发布");
   });
 
+  it("刷新后保留的 published 参数不会单独显示发布成功", async () => {
+    const { wrapper } = await renderAt("/me/listings?published=demo-listing-1");
+
+    expect(wrapper.find("[data-testid='publish-saved-notice']").exists()).toBe(false);
+    expect(wrapper.text()).toContain("华为充电宝 100W 12000mAh");
+    expect(wrapper.find(".my-listing-row.is-just-published").exists()).toBe(false);
+  });
+
   it("联系方式全部留空时阻止发布并提示", async () => {
     const { wrapper, router } = await renderAt("/publish?q=出闲置台灯");
 

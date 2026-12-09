@@ -301,6 +301,27 @@ describe("第一阶段：集市列表接详情", () => {
     expect(wrapper.text()).not.toContain("求购操作系统教材");
   });
 
+  it("轮播提供键盘与触屏可用的暂停和继续控制", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { wrapper } = await renderAt("/market");
+    const toggle = wrapper.get("[data-testid='showcase-toggle']");
+    const initialTitle = wrapper.get(".market-showcase-story h2").text();
+
+    expect(toggle.attributes("aria-label")).toBe("暂停分类主题轮播");
+    expect(toggle.attributes("aria-pressed")).toBe("false");
+    await toggle.trigger("click");
+    await vi.advanceTimersByTimeAsync(6000);
+
+    expect(wrapper.get(".market-showcase-story h2").text()).toBe(initialTitle);
+    expect(wrapper.get("[data-testid='showcase-toggle']").attributes("aria-label")).toBe("继续分类主题轮播");
+    expect(wrapper.get("[data-testid='showcase-toggle']").attributes("aria-pressed")).toBe("true");
+
+    await wrapper.get("[data-testid='showcase-toggle']").trigger("click");
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(wrapper.get(".market-showcase-story h2").text()).not.toBe(initialTitle);
+    expect(wrapper.get("[data-testid='showcase-toggle']").attributes("aria-pressed")).toBe("false");
+  });
+
   it("无结果时仅保留简要提示，并可通过地区框恢复结果", async () => {
     const { wrapper } = await renderAt("/market?q=华为充电宝");
 

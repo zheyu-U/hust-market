@@ -1,7 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import App from "../App.vue";
+import { api } from "../api";
 import { demoApi } from "../api/demo";
 import { routes } from "../router/routes";
 
@@ -30,6 +31,67 @@ async function renderAt(path: string) {
 }
 
 describe("第三阶段：前端交付验收", () => {
+  it("全部模式分页请求不超过 API 上限且不漏结果", async () => {
+    const pageSize = 50;
+    const sellCount = 55;
+    const wantCount = 40;
+    const allItems = [
+      ...Array.from({ length: sellCount }, (_, index) => ({
+        id: `sell-${index}`,
+        kind: "sell" as const,
+        category: "other" as const,
+        title: `在售物品${index}`,
+        price: { mode: "amount" as const, amountFen: 1000 },
+        area: "韵苑",
+        status: "open" as const,
+        coverUrl: null,
+        createdAt: new Date(Date.UTC(2026, 11, 9, 0, 0, sellCount - index)).toISOString(),
+        updatedAt: new Date(Date.UTC(2026, 11, 9)).toISOString(),
+      })),
+      ...Array.from({ length: wantCount }, (_, index) => ({
+        id: `want-${index}`,
+        kind: "want" as const,
+        category: "other" as const,
+        title: `求购物品${index}`,
+        price: { mode: "amount" as const, amountFen: 1000 },
+        area: "紫菘",
+        status: "open" as const,
+        coverUrl: null,
+        createdAt: new Date(Date.UTC(2026, 11, 8, 0, 0, wantCount - index)).toISOString(),
+        updatedAt: new Date(Date.UTC(2026, 11, 8)).toISOString(),
+      })),
+    ];
+    const calls: Array<{ kind?: string; limit?: number; offset?: number }> = [];
+    vi.spyOn(api, "listListings").mockImplementation(async (params) => {
+      const limit = params?.limit ?? 20;
+      const offset = params?.offset ?? 0;
+      calls.push({ ...params });
+      if (limit > pageSize) throw new Error(`limit ${limit} 超过上限`);
+
+      const items = allItems.filter((item) => item.kind === (params?.kind || "sell"));
+      return { items: items.slice(offset, offset + limit), total: items.length };
+    });
+    const { wrapper } = await renderAt("/market");
+
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(20);
+    await wrapper.get("[data-testid='load-more-market']").trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(40);
+    await wrapper.get("[data-testid='load-more-market']").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(60);
+    await wrapper.get("[data-testid='load-more-market']").trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(80);
+    await wrapper.get("[data-testid='load-more-market']").trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(95);
+    expect(wrapper.find("[data-testid='load-more-market']").exists()).toBe(false);
+    expect(calls.every((call) => (call.limit ?? 20) <= pageSize)).toBe(true);
+    expect(calls.some((call) => (call.limit ?? 20) === 50)).toBe(true);
+  });
+
   it("集市保留筛选条件并按 20 条加载更多", async () => {
     await createMany(21);
     const { wrapper } = await renderAt("/market?q=批量");
