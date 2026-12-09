@@ -107,7 +107,7 @@
         "summary": "查看帖子，含已结束的旧链接",
         "responses": {
           "200": {
-            "description": "详情含联系 QQ，canEdit 按当前访问者计算。",
+            "description": "详情返回已填写的 QQ、微信号和手机号。canEdit 按当前访问者计算。",
             "content": {
               "application/json": {
                 "schema": {"$ref": "#/components/schemas/ListingDetail"}
