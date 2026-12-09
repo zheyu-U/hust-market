@@ -2,6 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { describe, expect, it, vi } from "vitest";
 import App from "../App.vue";
+import PublishSuccessAnimation from "../components/PublishSuccessAnimation.vue";
 import { api, ApiError } from "../api";
 import type { DraftResult } from "../api";
 import { routes } from "../router/routes";
@@ -13,6 +14,23 @@ async function renderAt(path: string) {
   const wrapper = mount(App, { global: { plugins: [router] } });
   await flushPromises();
   return { wrapper, router };
+}
+
+async function skipPublishAndOpenDetail(
+  context: Awaited<ReturnType<typeof renderAt>>,
+  id = "demo-listing-1",
+) {
+  const { wrapper, router } = context;
+  expect(wrapper.get("[data-testid='publish-success-animation']").isVisible()).toBe(true);
+  await wrapper.get("[data-testid='skip-publish-animation']").trigger("click");
+  await flushPromises();
+
+  expect(router.currentRoute.value.name).toBe("my-listings");
+  expect(router.currentRoute.value.query.published).toBe(id);
+  expect(wrapper.get("[data-testid='publish-saved-notice']").text()).toContain("已存入我的发布");
+
+  await router.push({ name: "listing-detail", params: { id } });
+  await flushPromises();
 }
 
 describe("第二阶段：发布、编辑和结束帖子", () => {
@@ -56,6 +74,7 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     await wrapper.get("[data-testid='qq-input']").setValue("12345678");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
+    await skipPublishAndOpenDetail({ wrapper, router });
 
     expect(router.currentRoute.value.name).toBe("listing-detail");
     expect(router.currentRoute.value.params.id).toBe("demo-listing-1");
@@ -104,6 +123,13 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     await wrapper.get("form").trigger("submit");
     await flushPromises();
 
+    const generatedCard = wrapper.get(".publish-generated-card");
+    expect(generatedCard.text()).toContain("机械键盘 87 键");
+    expect(generatedCard.text()).toContain("数码设备");
+    expect(generatedCard.text()).toContain("沁苑");
+    expect(generatedCard.text()).toContain("¥129.90");
+    await skipPublishAndOpenDetail({ wrapper, router });
+
     expect(router.currentRoute.value.name).toBe("listing-detail");
     expect(wrapper.get("[data-testid='detail-category']").text()).toBe("数码设备");
     expect(wrapper.get("[data-testid='detail-qq']").text()).toBe("12345678");
@@ -131,6 +157,68 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     await flushPromises();
     expect(wrapper.get("[data-testid='detail-wechat']").text()).toBe("loop-updated");
     expect(wrapper.find("[data-testid='detail-phone']").exists()).toBe(false);
+  });
+
+  it("资料卡飞向真实我的导航，并且只创建一次帖子", async () => {
+    vi.stubGlobal("requestAnimationFrame", vi.fn().mockReturnValue(1));
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const createListing = vi.spyOn(api, "createListing");
+    const { wrapper, router } = await renderAt("/publish");
+
+    await wrapper.get("[data-testid='title-input']").setValue("飞行测试物品");
+    await wrapper.get("[data-testid='area-input']").setValue("韵苑");
+    await wrapper.get("[data-testid='qq-input']").setValue("12345678");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    expect(createListing).toHaveBeenCalledTimes(1);
+    const animation = wrapper.getComponent(PublishSuccessAnimation);
+    const exposed = animation.vm as unknown as { renderFrame: (time: number) => void };
+    exposed.renderFrame(4.2);
+    await flushPromises();
+    expect(wrapper.get(".publish-generated-card").attributes("style")).toContain("scale(");
+
+    exposed.renderFrame(6);
+    await flushPromises();
+    expect(wrapper.get("#my-desktop-nav-target").classes()).toContain("publish-success-target");
+    expect(wrapper.get("#my-desktop-nav-target .my-publish-count").text()).toBe("1");
+    expect(wrapper.get(".publish-generated-card").attributes("style")).toContain("opacity: 0");
+    expect(wrapper.get("[data-testid='saved-to-my-listings']").attributes("style")).toContain("opacity: 1");
+
+    await wrapper.get("[data-testid='skip-publish-animation']").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("my-listings");
+    expect(createListing).toHaveBeenCalledTimes(1);
+  });
+
+  it("减少动态效果时不播放闪光，并自动进入我的发布", async () => {
+    vi.stubGlobal("matchMedia", vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+    })));
+    const { wrapper, router } = await renderAt("/publish");
+
+    await wrapper.get("[data-testid='title-input']").setValue("减少动态效果测试");
+    await wrapper.get("[data-testid='qq-input']").setValue("12345678");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    expect(wrapper.get(".publish-generated-card").attributes("style")).toContain("opacity: 0");
+    expect(wrapper.get("[data-testid='saved-to-my-listings']").attributes("style")).toContain("opacity: 1");
+    expect(wrapper.get(".success-flash").attributes("style")).toContain("opacity: 0");
+    expect(router.currentRoute.value.name).toBe("publish");
+
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("my-listings");
+    expect(wrapper.get("[data-testid='publish-saved-notice']").text()).toContain("已存入我的发布");
+  });
+
+  it("刷新后保留的 published 参数不会单独显示发布成功", async () => {
+    const { wrapper } = await renderAt("/me/listings?published=demo-listing-1");
+
+    expect(wrapper.find("[data-testid='publish-saved-notice']").exists()).toBe(false);
+    expect(wrapper.text()).toContain("华为充电宝 100W 12000mAh");
+    expect(wrapper.find(".my-listing-row.is-just-published").exists()).toBe(false);
   });
 
   it("联系方式全部留空时阻止发布并提示", async () => {
@@ -185,6 +273,7 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     await wrapper.get("[data-testid='qq-input']").setValue("87654321");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
+    await skipPublishAndOpenDetail({ wrapper, router });
 
     expect(router.currentRoute.value.name).toBe("listing-detail");
     expect(wrapper.text()).toContain("求购");
@@ -207,6 +296,9 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     await wrapper.get("form").trigger("submit");
     await flushPromises();
 
+    expect(wrapper.find(".generated-photo img").exists()).toBe(true);
+    await skipPublishAndOpenDetail({ wrapper, router });
+
     expect(router.currentRoute.value.name).toBe("listing-detail");
     expect(wrapper.find(".detail-gallery img").exists()).toBe(true);
     expect(wrapper.text()).toContain("封面识别的教材");
@@ -228,7 +320,8 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     expect(reviewLink).toBeDefined();
     await reviewLink!.trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("我的发布。");
+    expect(wrapper.text()).toContain("我的发布");
+    expect(wrapper.text()).not.toContain("你的发布，一目了然");
   });
 
   it("搜索无结果时不显示附加说明与操作按钮", async () => {

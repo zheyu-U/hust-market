@@ -19,6 +19,7 @@
 - `web/src/views/`：V2 首页、集市广场、详情、发布、编辑和我的发布六个页面；`/` 为首页，`/market` 为集市。
 - `web/src/components/ListingForm.vue`：出售/求购与新建/编辑共用的完整表单，负责图片、可选 AI 草稿、直接手动填写和差量更新。
 - `web/src/components/ProductArtwork.vue`：与 V2 画板一致的可复用线框物品插画，无照片帖子也能保持完整视觉。
+- `web/src/components/PublishSuccessAnimation.vue`：新建发布明确成功后的快门、真实资料卡和飞入“我的”时间轴；读取实际导航坐标，支持跳过、减少动态效果与桌面/手机布局，完成后进入携带新帖子 ID 的“我的发布”。
 - `web/src/api/`：同一组 `ListingApi` 方法分别由演示数据和同源 HTTP 客户端实现；通过 `VITE_API_MODE` 切换。演示集市含 PowerBank 契约样例、多地点出售物品与求购需求，他人示例不进入个人管理列表。
 - `web/src/test/`：契约样例、请求格式、金额转换、列表到详情及发布管理完整流程测试。
 - `web/src/styles.css`：遵循项目 `.impeccable.md` 的深夜黑、烈焰橙、开放分栏与移动优先设计。
