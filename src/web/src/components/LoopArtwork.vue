@@ -4,8 +4,12 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 const videoRef = ref<HTMLVideoElement | null>(null);
 const isPlaying = ref(false);
 const videoSource = "/media/hust-loop-brand-v2.mp4";
-const videoPoster = "/media/hust-loop-brand-v2-poster.png";
+const videoPoster = "/media/campus-essentials-hero.webp";
 const holdStart = 7.5;
+
+function handlePlaybackError() {
+  isPlaying.value = false;
+}
 
 async function syncPlayback() {
   const video = videoRef.value;
@@ -19,7 +23,7 @@ async function syncPlayback() {
   try {
     await video.play();
   } catch {
-    isPlaying.value = false;
+    if (isPlaying.value) handlePlaybackError();
   }
 }
 
@@ -60,7 +64,7 @@ onBeforeUnmount(() => {
       role="img"
       aria-label="书本、耳机和台灯沿橙色循环路径变化，并在两位同校同学之间交接，最后停留在双人物与流动无限路径"
       @ended="repeatHold"
-      @error="isPlaying = false"
+      @error="handlePlaybackError"
     >
       <source :src="videoSource" type="video/mp4">
     </video>

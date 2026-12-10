@@ -92,17 +92,32 @@ describe("第三阶段：前端交付验收", () => {
     expect(calls.some((call) => (call.limit ?? 20) === 50)).toBe(true);
   });
 
-  it("集市保留筛选条件并按 20 条加载更多", async () => {
+  it("集市按 20 条加载更多，并在详情返回后恢复结果和位置", async () => {
     await createMany(21);
-    const { wrapper } = await renderAt("/market?q=批量");
+    const { wrapper, router } = await renderAt("/market?q=批量");
 
     expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(20);
+    expect(wrapper.find(".listing-cover .product-artwork").exists()).toBe(true);
+    expect(wrapper.find(".listing-cover img").exists()).toBe(false);
     expect(wrapper.text()).toContain("21 条帖子");
     await wrapper.get("[data-testid='load-more-market']").trigger("click");
     await flushPromises();
 
     expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(21);
     expect(wrapper.find("[data-testid='load-more-market']").exists()).toBe(false);
+
+    vi.stubGlobal("scrollY", 640);
+    await wrapper.findAll("[data-testid='listing-link']").at(-1)!.trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("listing-detail");
+    expect(wrapper.find(".detail-gallery .product-artwork").exists()).toBe(true);
+    expect(wrapper.find(".gallery-count").exists()).toBe(false);
+
+    await wrapper.get(".back-link").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ q: "批量" });
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(21);
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 640, behavior: "instant" });
   });
 
   it("分类筛选与关键词组合后仍按 20 条加载更多", async () => {

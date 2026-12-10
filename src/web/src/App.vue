@@ -1,10 +1,22 @@
 <script setup lang="ts">
-import { watch } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { publishArrival } from "./components/publish-success-state";
+import { currentTheme, initTheme, toggleTheme } from "./theme";
 
 const route = useRoute();
 const isDemo = import.meta.env.VITE_API_MODE !== "http";
+const theme = ref(currentTheme());
+
+let stopFollowingTheme: (() => void) | undefined;
+onMounted(() => {
+  stopFollowingTheme = initTheme((value) => { theme.value = value; });
+});
+onUnmounted(() => stopFollowingTheme?.());
+
+function onToggleTheme(): void {
+  theme.value = toggleTheme();
+}
 
 watch(
   () => route.fullPath,
@@ -51,6 +63,20 @@ watch(
         </nav>
 
         <div class="header-actions">
+          <button
+            class="theme-toggle"
+            type="button"
+            :aria-label="theme === 'light' ? '切换到深色模式' : '切换到亮色模式'"
+            @click="onToggleTheme"
+          >
+            <svg v-if="theme === 'light'" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+            </svg>
+          </button>
           <RouterLink class="header-search" to="/market" aria-label="搜索集市">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
           </RouterLink>
@@ -105,8 +131,8 @@ watch(
 
 <style>
 .site-nav a.publish-success-target,
-.mobile-nav a.publish-success-target { color: var(--orange-hover); }
-.my-publish-count { position: absolute; display: grid; place-items: center; width: 17px; height: 17px; color: #160b06; background: var(--orange); border-radius: 50%; font-size: 9px; font-weight: 850; line-height: 1; }
+.mobile-nav a.publish-success-target { color: var(--accent-hover); }
+.my-publish-count { position: absolute; display: grid; place-items: center; width: 17px; height: 17px; color: var(--text-on-accent); background: var(--accent); border-radius: 50%; font-size: 9px; font-weight: 850; line-height: 1; }
 .site-nav .my-publish-count { top: 7px; right: -13px; }
 .mobile-nav .publish-success-target { position: relative; }
 .mobile-nav .my-publish-count { top: 0; right: calc(50% - 24px); }

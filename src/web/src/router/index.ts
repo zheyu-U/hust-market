@@ -3,6 +3,19 @@ import { createRouter, createWebHistory } from "vue-router";
 import type { RouteLocationNormalized, Router } from "vue-router";
 import { routes } from "./routes";
 
+interface MarketBrowsePosition {
+  path: string;
+  count: number;
+  top: number;
+}
+
+declare module "vue-router" {
+  interface RouteMeta {
+    marketReturn?: MarketBrowsePosition;
+    marketRestore?: MarketBrowsePosition;
+  }
+}
+
 const SHARED_COVER_NAME = "listing-cover";
 const SHARED_TRANSITION_CLASS = "shared-element-transition";
 const activeRouters = new WeakSet<Router>();
@@ -109,8 +122,9 @@ export function installSharedElementTransitions(router: Router) {
 export const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior() {
-    return { top: 0 };
+  scrollBehavior(to, _from, savedPosition) {
+    if (to.meta.marketRestore) return false;
+    return { ...(savedPosition ?? { top: 0, left: 0 }), behavior: "instant" };
   },
 });
 

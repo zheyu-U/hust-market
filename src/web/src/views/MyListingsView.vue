@@ -183,12 +183,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.publish-saved-notice { display: grid; grid-template-columns: 28px auto 1fr; align-items: center; gap: 12px; margin: 0 0 28px; padding: 15px 18px; color: var(--text); background: #ff45000c; border: 1px solid #ff450038; border-radius: 14px; }
-.publish-saved-notice > span { display: grid; place-items: center; width: 28px; height: 28px; color: var(--bg); background: var(--orange); border-radius: 50%; font-size: 13px; font-weight: 850; }
+.publish-saved-notice { display: grid; grid-template-columns: 28px auto 1fr; align-items: center; gap: 12px; margin: 0 0 28px; padding: 15px 18px; color: var(--text); background: color-mix(in srgb, var(--accent) 4.71%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 21.96%, transparent); border-radius: 14px; }
+.publish-saved-notice > span { display: grid; place-items: center; width: 28px; height: 28px; color: var(--text-on-accent); background: var(--accent); border-radius: 50%; font-size: 13px; font-weight: 850; }
 .publish-saved-notice strong { font-size: 13px; white-space: nowrap; }
 .publish-saved-notice p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
-.my-listing-row.is-just-published { background: linear-gradient(90deg, #ff45000d, transparent 68%); }
-.my-listing-row.is-just-published .kind-label { color: var(--orange-hover); }
+.my-listing-row.is-just-published { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 5.1%, transparent), transparent 68%); }
+.my-listing-row.is-just-published .kind-label { color: var(--accent-hover); }
 
 @media (max-width: 600px) {
   .publish-saved-notice { grid-template-columns: 28px 1fr; gap: 5px 11px; margin-bottom: 22px; padding: 14px; }

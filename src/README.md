@@ -22,7 +22,8 @@
 - `web/src/components/PublishSuccessAnimation.vue`：新建发布明确成功后的快门、真实资料卡和飞入“我的”时间轴；读取实际导航坐标，支持跳过、减少动态效果与桌面/手机布局，完成后进入携带新帖子 ID 的“我的发布”。
 - `web/src/api/`：同一组 `ListingApi` 方法分别由演示数据和同源 HTTP 客户端实现；通过 `VITE_API_MODE` 切换。演示集市含 PowerBank 契约样例、多地点出售物品与求购需求，他人示例不进入个人管理列表。
 - `web/src/test/`：契约样例、请求格式、金额转换、列表到详情及发布管理完整流程测试。
-- `web/src/styles.css`：遵循项目 `.impeccable.md` 的深夜黑、烈焰橙、开放分栏与移动优先设计。
+- `web/src/theme.ts` 与 `web/src/theme.css`：深浅主题的切换与令牌。未选择时跟随系统 `prefers-color-scheme`，手动切换后写入 `localStorage` 的 `hust-loop-theme`，`index.html` 里的内联脚本在首屏前应用主题避免闪烁；插画使用不随主题翻转的 `--artwork-*` 线稿令牌。
+- `web/src/styles.css` 与组件样式：深浅模式共用的布局、控件与动效。两套配色变量由 `web/src/theme.css` 提供，设计取向见 `.impeccable.md`。
 
 ## 发帖与管理
 
