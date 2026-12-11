@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
+import PwaUpdateNotice from "./components/PwaUpdateNotice.vue";
 import { publishArrival } from "./components/publish-success-state";
 import { currentTheme, initTheme, toggleTheme } from "./theme";
 
@@ -126,6 +127,7 @@ watch(
         <span v-if="publishArrival" class="my-publish-count" aria-hidden="true">1</span>
       </RouterLink>
     </nav>
+    <PwaUpdateNotice />
   </div>
 </template>
 

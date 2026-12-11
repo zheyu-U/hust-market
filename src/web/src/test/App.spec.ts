@@ -250,6 +250,7 @@ describe("第一阶段：集市列表接详情", () => {
     expect(wrapper.text()).toContain("华为充电宝 100W 12000mAh");
     expect(wrapper.text()).toContain("¥260");
     expect(wrapper.text()).toContain("韵苑");
+    expect(wrapper.get("[data-testid='listing-link']").attributes("aria-label")).toBe("查看华为充电宝 100W 12000mAh");
 
     await wrapper.get("[data-testid='listing-link']").trigger("click");
     await flushPromises();

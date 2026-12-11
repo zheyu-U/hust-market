@@ -151,6 +151,8 @@ export class MarketDatabase {
 
       CREATE INDEX IF NOT EXISTS listings_open_feed
         ON listings(kind, status, created_at DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS listings_open_by_date
+        ON listings(created_at DESC, id DESC) WHERE status = 'open';
       CREATE INDEX IF NOT EXISTS listings_owner
         ON listings(owner_id, created_at DESC, id DESC);
     `);
@@ -277,8 +279,12 @@ export class MarketDatabase {
   }
 
   listListings(query: ListingQuery): ListingPage {
-    const conditions = ["kind = ?", "status = 'open'"];
-    const values: SQLInputValue[] = [query.kind];
+    const conditions = ["status = 'open'"];
+    const values: SQLInputValue[] = [];
+    if (query.kind !== "all") {
+      conditions.push("kind = ?");
+      values.push(query.kind);
+    }
     const keyword = query.q?.trim();
     if (keyword) {
       const pattern = `%${escapeLike(keyword)}%`;
@@ -290,6 +296,10 @@ export class MarketDatabase {
     if (query.area?.trim()) {
       conditions.push("area = ? COLLATE NOCASE");
       values.push(query.area.trim());
+    }
+    if (query.beforeCreatedAt && query.beforeId) {
+      conditions.push("(created_at, id) < (?, ?)");
+      values.push(query.beforeCreatedAt, query.beforeId);
     }
     const where = conditions.join(" AND ");
     const count = this.db

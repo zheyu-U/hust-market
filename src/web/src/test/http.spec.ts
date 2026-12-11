@@ -26,21 +26,32 @@ describe("同源 API 客户端", () => {
     expect(init.credentials).toBe("same-origin");
   });
 
-  it("分类筛选复用现有契约参数并在前端分页", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
-      items: [{ title: "护眼台灯" }, { title: "头戴式降噪耳机" }, { title: "华为充电宝" }],
-      total: 3,
-    }));
+  it("分类筛选沿用游标读取旧帖，并在前端分页", async () => {
+    const before = { id: "newer", createdAt: "2026-12-10T00:00:00.000Z" };
+    const headphones = { id: "headphones", createdAt: "2026-12-08T00:00:00.000Z", title: "头戴式降噪耳机" };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        items: [{ title: "护眼台灯" }, headphones],
+        total: 3,
+      }))
+      .mockResolvedValueOnce(jsonResponse({ items: [{ title: "华为充电宝" }], total: 1 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await httpApi.listListings({ category: "digital", limit: 1, offset: 1 });
+    const result = await httpApi.listListings({ kind: "all", category: "digital", limit: 1, offset: 1, before });
 
     expect(result.total).toBe(2);
     expect(result.items.map((item) => item.title)).toEqual(["华为充电宝"]);
     const target = new URL(fetchMock.mock.calls[0][0], "http://localhost");
     expect(target.searchParams.has("category")).toBe(false);
+    expect(target.searchParams.get("kind")).toBe("all");
     expect(target.searchParams.get("limit")).toBe("50");
     expect(target.searchParams.get("offset")).toBe("0");
+    expect(target.searchParams.get("beforeId")).toBe(before.id);
+    expect(target.searchParams.get("beforeCreatedAt")).toBe(before.createdAt);
+
+    const next = new URL(fetchMock.mock.calls[1][0], "http://localhost");
+    expect(next.searchParams.get("beforeId")).toBe(headphones.id);
+    expect(next.searchParams.get("beforeCreatedAt")).toBe(headphones.createdAt);
   });
 
   it("对详情 ID 进行 URL 编码", async () => {

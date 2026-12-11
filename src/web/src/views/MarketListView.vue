@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { api, getErrorMessage } from "../api";
-import type { Kind, ListingCategory, ListingPage } from "../api";
+import type { Kind, ListListingsParams, ListingCategory, ListingCursor, ListingPage } from "../api";
 import ListingCard from "../components/ListingCard.vue";
 import { isListingCategory, LISTING_CATEGORIES } from "../utils/listing";
 
@@ -73,41 +73,30 @@ const PAGE_SIZE = 20;
 const API_PAGE_LIMIT = 50;
 let latestRequest = 0;
 
-async function requestListings(offset: number, limit: number): Promise<ListingPage> {
-  const filters = {
+async function requestListings(count: number, before?: ListingCursor): Promise<ListingPage> {
+  const filters: ListListingsParams = {
+    kind: currentKind.value || "all",
     q: currentKeyword.value,
     area: currentArea.value,
     category: currentCategory.value || undefined,
   };
+  const items: ListingPage["items"] = [];
+  let remaining: number;
 
-  async function requestKind(kind: Kind, start: number, count: number): Promise<ListingPage> {
-    const items: ListingPage["items"] = [];
-    let total = 0;
+  do {
+    const batch = await api.listListings({
+      ...filters,
+      limit: Math.min(API_PAGE_LIMIT, count - items.length),
+      before,
+    });
+    items.push(...batch.items);
+    remaining = Math.max(0, batch.total - batch.items.length);
+    const last = batch.items.at(-1);
+    if (!last) break;
+    before = last;
+  } while (items.length < count && remaining > 0);
 
-    do {
-      const batch = await api.listListings({
-        ...filters,
-        kind,
-        limit: Math.min(API_PAGE_LIMIT, count - items.length),
-        offset: start + items.length,
-      });
-      items.push(...batch.items);
-      total = batch.total;
-      if (batch.items.length === 0) break;
-    } while (items.length < count && start + items.length < total);
-
-    return { items, total };
-  }
-
-  if (currentKind.value) return requestKind(currentKind.value, offset, limit);
-
-  const target = offset + limit;
-  const pages = await Promise.all([requestKind("sell", 0, target), requestKind("want", 0, target)]);
-  const items = pages
-    .flatMap((result) => result.items)
-    .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id))
-    .slice(offset, offset + limit);
-  return { items, total: pages.reduce((sum, result) => sum + result.total, 0) };
+  return { items, total: items.length + remaining };
 }
 
 async function loadListings() {
@@ -119,7 +108,7 @@ async function loadListings() {
   loadMoreError.value = "";
 
   try {
-    const result = await requestListings(0, Math.max(PAGE_SIZE, position?.count ?? 0));
+    const result = await requestListings(Math.max(PAGE_SIZE, position?.count ?? 0));
     if (requestId === latestRequest) page.value = result;
   } catch (reason) {
     if (requestId === latestRequest) {
@@ -139,15 +128,20 @@ async function loadListings() {
 }
 
 async function loadMore() {
-  if (loadingMore.value || page.value.items.length >= page.value.total) return;
+  const before = page.value.items.at(-1);
+  if (loadingMore.value || !before || page.value.items.length >= page.value.total) return;
   const requestId = ++latestRequest;
   loadingMore.value = true;
   loadMoreError.value = "";
 
   try {
-    const result = await requestListings(page.value.items.length, PAGE_SIZE);
+    const result = await requestListings(PAGE_SIZE, before);
     if (requestId === latestRequest) {
-      page.value = { items: [...page.value.items, ...result.items], total: result.total };
+      const previousItems = page.value.items;
+      page.value = {
+        items: [...previousItems, ...result.items],
+        total: previousItems.length + result.total,
+      };
     }
   } catch (reason) {
     if (requestId === latestRequest) loadMoreError.value = getErrorMessage(reason);

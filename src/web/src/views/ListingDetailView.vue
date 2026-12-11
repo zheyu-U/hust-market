@@ -35,10 +35,9 @@ const contacts = computed(() => {
 const selectedImage = computed(() => detail.value?.images[activeImage.value] || null);
 
 function returnToMarket(event: MouseEvent, navigate: (event: MouseEvent) => unknown) {
-  const previousPath = router.options.history.state.back;
   if (
     !route.meta.marketReturn
-    || (previousPath !== undefined && previousPath !== marketPath.value)
+    || router.options.history.state.back !== marketPath.value
     || event.defaultPrevented || event.button !== 0
     || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
   ) {

@@ -49,10 +49,10 @@ describe("OpenAPI 充电宝样例", () => {
   });
 
   it("每条演示帖子都有多张示例照片，且列表与详情封面一致", async () => {
-    const all = await demoApi.listListings({ kind: "sell" });
-    const wants = await demoApi.listListings({ kind: "want" });
+    const all = await demoApi.listListings({ kind: "all", limit: 50 });
+    expect(all.items.length).toBeGreaterThan(0);
 
-    for (const summary of [...all.items, ...wants.items]) {
+    for (const summary of all.items) {
       expect(summary.coverUrl, summary.title).toMatch(/^\/media\/listings\//);
 
       const detail = await demoApi.getListing(summary.id);

@@ -5,40 +5,23 @@ import type {
   DraftResult,
   Image,
   ListingApi,
+  ListingCursor,
   ListingDetail,
   ListingSummary,
   Price,
 } from "./types";
 
-const powerBankDetail = contract.components.examples.PowerBankDetail.value as ListingDetail;
+type DemoPhotoUrls = readonly [string, string, ...string[]];
 
-const demoImagePaths: Record<string, readonly string[]> = {
-  "demo-powerbank": [
-    "/media/listings/powerbank-1.jpg",
-    "/media/listings/powerbank-2.jpg",
-    "/media/listings/powerbank-3.jpg",
-  ],
-  "demo-textbook": ["/media/listings/textbook-1.jpg", "/media/listings/textbook-2.jpg"],
-  "demo-headphones": ["/media/listings/headphones-1.jpg", "/media/listings/headphones-2.jpg"],
-  "demo-racket": ["/media/listings/racket-1.jpg", "/media/listings/racket-2.jpg"],
-  "demo-want-os": ["/media/listings/os-textbook-1.jpg", "/media/listings/os-textbook-2.jpg"],
-  "demo-want-lamp": ["/media/listings/lamp-1.jpg", "/media/listings/lamp-2.jpg"],
-  "demo-want-bike": ["/media/listings/bicycle-1.jpg", "/media/listings/bicycle-2.jpg"],
-  "demo-want-router": ["/media/listings/router-1.jpg", "/media/listings/router-2.jpg"],
-};
-
-function demoImagesFor(id: string): Image[] {
-  return (demoImagePaths[id] ?? []).map((url, index) => ({
-    id: `demo-media-${id.slice("demo-".length)}-${index + 1}`,
+function withDemoImages(
+  detail: Omit<ListingDetail, "coverUrl" | "images">,
+  photoUrls: DemoPhotoUrls,
+): ListingDetail {
+  const images = photoUrls.map((url, index) => ({
+    id: `demo-media-${detail.id.slice("demo-".length)}-${index + 1}`,
     url,
   }));
-}
-
-/** 演示帖子的示例照片，同时登记到已上传图片，编辑帖子时仍可保留未改动的照片。 */
-function withDemoImages<T extends ListingDetail>(detail: T): T {
-  const images = demoImagesFor(detail.id);
-  if (images.length === 0) return detail;
-  return { ...detail, images, coverUrl: images[0]!.url };
+  return { ...detail, images, coverUrl: photoUrls[0] };
 }
 
 function marketExample(
@@ -50,27 +33,31 @@ function marketExample(
   createdAt: string,
   description: string,
   sourceText: string,
+  photoUrls: DemoPhotoUrls,
   contacts: { qq?: string; wechat?: string; phone?: string } = {},
 ): ListingDetail {
-  return {
+  return withDemoImages({
     id,
     kind,
     title,
     price,
     area,
     status: "open",
-    coverUrl: null,
     createdAt,
     updatedAt: createdAt,
     description,
     sourceText,
-    images: [],
     ...contacts,
     canEdit: false,
-  };
+  }, photoUrls);
 }
 
 const marketExamples: ListingDetail[] = [
+  withDemoImages(contract.components.examples.PowerBankDetail.value as ListingDetail, [
+    "/media/listings/powerbank-1.jpg",
+    "/media/listings/powerbank-2.jpg",
+    "/media/listings/powerbank-3.jpg",
+  ]),
   marketExample(
     "demo-textbook",
     "sell",
@@ -80,6 +67,7 @@ const marketExamples: ListingDetail[] = [
     "2026-12-07T09:40:00Z",
     "第六版，少量铅笔笔记，附课后习题整理。书脊完好、无缺页，可在紫菘楼下当面翻阅。",
     "12r 出线性代数教材第六版，紫菘可取。",
+    ["/media/listings/textbook-1.jpg", "/media/listings/textbook-2.jpg"],
     { qq: "23456789" },
   ),
   marketExample(
@@ -91,6 +79,7 @@ const marketExamples: ListingDetail[] = [
     "2026-12-07T09:20:00Z",
     "功能正常，九成新，附收纳袋和充电线。耳罩无破损，降噪正常，沁苑当面试听。",
     "65r 出头戴式降噪耳机，沁苑当面验货。",
+    ["/media/listings/headphones-1.jpg", "/media/listings/headphones-2.jpg"],
     { wechat: "quietphones", phone: "13800138000" },
   ),
   marketExample(
@@ -102,6 +91,7 @@ const marketExamples: ListingDetail[] = [
     "2026-12-07T09:00:00Z",
     "260g，拍线状态良好，可当面试握，价格可商量。附拍套一只，握把皮刚更换。",
     "出 260g 网球拍，带价来，可小刀。",
+    ["/media/listings/racket-1.jpg", "/media/listings/racket-2.jpg"],
     { qq: "87654321" },
   ),
   marketExample(
@@ -113,6 +103,7 @@ const marketExamples: ListingDetail[] = [
     "2026-12-07T09:50:00Z",
     "希望是第八版，笔记不影响阅读即可，预算 35 元。韵苑或东九楼下当面交易。",
     "35r 收操作系统教材，坐标韵苑。",
+    ["/media/listings/os-textbook-1.jpg", "/media/listings/os-textbook-2.jpg"],
     { qq: "34567890" },
   ),
   marketExample(
@@ -124,6 +115,7 @@ const marketExamples: ListingDetail[] = [
     "2026-12-07T09:30:00Z",
     "希望支持三档调光，能在紫菘当面试用。夹式或底座式都可以，颜色不限。",
     "25r 左右收护眼台灯，紫菘交易。",
+    ["/media/listings/lamp-1.jpg", "/media/listings/lamp-2.jpg"],
     { wechat: "campus_lamp" },
   ),
   marketExample(
@@ -135,6 +127,7 @@ const marketExamples: ListingDetail[] = [
     "2026-12-07T09:10:00Z",
     "收一辆刹车正常的通勤车，带价联系。折叠车或普通车均可，沁苑看车。",
     "沁苑收自行车，要求刹车正常，自带价。",
+    ["/media/listings/bicycle-1.jpg", "/media/listings/bicycle-2.jpg"],
     { phone: "13900139000" },
   ),
   marketExample(
@@ -146,6 +139,7 @@ const marketExamples: ListingDetail[] = [
     "2026-12-07T08:50:00Z",
     "宿舍使用，希望支持千兆宽带，地点可以协商。带电源适配器优先，可当面试网速。",
     "收千兆路由器，宿舍用，地点待确认。",
+    ["/media/listings/router-1.jpg", "/media/listings/router-2.jpg"],
     { qq: "45678901" },
   ),
 ];
@@ -187,11 +181,12 @@ function imagesForIds(imageIds: string[]): Image[] {
   });
 }
 
+function compareNewestFirst(left: ListingCursor, right: ListingCursor): number {
+  return Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.id.localeCompare(left.id);
+}
+
 function sortedDetails(): ListingDetail[] {
-  return [...listings.values()].sort(
-    (left, right) =>
-      right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id),
-  );
+  return [...listings.values()].sort(compareNewestFirst);
 }
 
 function inferPrice(sourceText: string): Price {
@@ -226,11 +221,9 @@ function inferTitle(sourceText: string): string | null {
 export function resetDemoApi(): void {
   listings.clear();
   uploadedImages.clear();
-  listings.set(powerBankDetail.id, withDemoImages(clone(powerBankDetail)));
   for (const example of marketExamples) {
-    listings.set(example.id, withDemoImages(clone(example)));
-  }
-  for (const detail of listings.values()) {
+    const detail = clone(example);
+    listings.set(detail.id, detail);
     for (const image of detail.images) uploadedImages.set(image.id, { ...image });
   }
   nextListingId = 1;
@@ -247,9 +240,11 @@ export const demoApi: ListingApi = {
     const category = params.category;
     const offset = params.offset || 0;
     const limit = params.limit || 20;
+    const before = params.before;
 
     const items = sortedDetails().filter((item) => {
-      if (item.kind !== kind || item.status !== "open") return false;
+      if (item.status !== "open" || (kind !== "all" && item.kind !== kind)) return false;
+      if (before && compareNewestFirst(item, before) <= 0) return false;
       const haystack = `${item.title} ${item.description} ${item.sourceText}`.toLocaleLowerCase("zh-CN");
       if (keyword && !haystack.includes(keyword)) return false;
       if (area && area !== "全校" && item.area !== area) return false;

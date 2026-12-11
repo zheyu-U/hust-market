@@ -11,6 +11,7 @@ defineProps<{ listing: ListingSummary }>();
     <RouterLink
       class="listing-card-link"
       :to="{ name: 'listing-detail', params: { id: listing.id } }"
+      :aria-label="`查看${listing.title}`"
       data-testid="listing-link"
     >
       <div class="listing-cover">

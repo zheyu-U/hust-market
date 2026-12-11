@@ -66,6 +66,10 @@ function buildListingsQuery(params: ListListingsParams = {}): string {
   if (area && area !== "全校") query.set("area", area);
   if (params.limit !== undefined) query.set("limit", String(params.limit));
   if (params.offset !== undefined) query.set("offset", String(params.offset));
+  if (params.before) {
+    query.set("beforeCreatedAt", params.before.createdAt);
+    query.set("beforeId", params.before.id);
+  }
 
   return query.toString();
 }
@@ -75,18 +79,17 @@ async function listListingsByCategory(
 ): Promise<ListingPage> {
   const matches: ListingSummary[] = [];
   const batchSize = 50;
-  let fetched = 0;
-  let available = 0;
+  let before = params.before;
 
-  do {
+  while (true) {
     const result = await request<ListingPage>(
-      `/api/listings?${buildListingsQuery({ ...params, limit: batchSize, offset: fetched })}`,
+      `/api/listings?${buildListingsQuery({ ...params, limit: batchSize, offset: 0, before })}`,
     );
     matches.push(...result.items.filter((item) => getListingCategory(item) === params.category));
-    available = result.total;
-    if (result.items.length === 0) break;
-    fetched += result.items.length;
-  } while (fetched < available);
+    const last = result.items.at(-1);
+    if (!last || result.items.length >= result.total) break;
+    before = last;
+  }
 
   const offset = params.offset || 0;
   const limit = params.limit || 20;

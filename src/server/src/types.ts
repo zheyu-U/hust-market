@@ -20,11 +20,13 @@ export interface DraftInput {
 export type DraftResult = Schemas["DraftResult"];
 
 export interface ListingQuery {
-  kind: Kind;
+  kind: Kind | "all";
   q?: string;
   area?: string;
   limit: number;
   offset: number;
+  beforeCreatedAt?: string;
+  beforeId?: string;
 }
 
 export type PageQuery = Pick<ListingQuery, "limit" | "offset">;

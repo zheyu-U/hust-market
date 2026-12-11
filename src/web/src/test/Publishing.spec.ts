@@ -118,7 +118,7 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     await wrapper.get("[data-testid='price-mode']").setValue("amount");
     await wrapper.get("[data-testid='amount-input']").setValue("129.9");
     await wrapper.get("[data-testid='qq-input']").setValue("12345678");
-    await wrapper.get("[data-testid='wechat-input']").setValue("loop-campus");
+    await wrapper.get("[data-testid='wechat-input']").setValue("123_abc");
     await wrapper.get("[data-testid='phone-input']").setValue("13800138000");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
@@ -133,14 +133,14 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     expect(router.currentRoute.value.name).toBe("listing-detail");
     expect(wrapper.get("[data-testid='detail-category']").text()).toBe("数码设备");
     expect(wrapper.get("[data-testid='detail-qq']").text()).toBe("12345678");
-    expect(wrapper.get("[data-testid='detail-wechat']").text()).toBe("loop-campus");
+    expect(wrapper.get("[data-testid='detail-wechat']").text()).toBe("123_abc");
     expect(wrapper.get("[data-testid='detail-phone']").text()).toBe("13800138000");
     expect(wrapper.text()).toContain("沁苑");
     expect(wrapper.text()).toContain("¥129.90");
 
     const saved = await api.getListing("demo-listing-1");
     expect(saved.category).toBe("digital");
-    expect(saved.wechat).toBe("loop-campus");
+    expect(saved.wechat).toBe("123_abc");
     expect(saved.phone).toBe("13800138000");
     const filtered = await api.listListings({ kind: "sell", category: "digital", q: "机械键盘" });
     expect(filtered.items.some((item) => item.id === saved.id)).toBe(true);
@@ -148,14 +148,14 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     await wrapper.get(".owner-edit-link").trigger("click");
     await flushPromises();
     expect((wrapper.get("[data-testid='category-input']").element as HTMLSelectElement).value).toBe("digital");
-    expect((wrapper.get("[data-testid='wechat-input']").element as HTMLInputElement).value).toBe("loop-campus");
+    expect((wrapper.get("[data-testid='wechat-input']").element as HTMLInputElement).value).toBe("123_abc");
     expect((wrapper.get("[data-testid='phone-input']").element as HTMLInputElement).value).toBe("13800138000");
 
-    await wrapper.get("[data-testid='wechat-input']").setValue("loop-updated");
+    await wrapper.get("[data-testid='wechat-input']").setValue("校园微信.2");
     await wrapper.get("[data-testid='phone-input']").setValue("");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(wrapper.get("[data-testid='detail-wechat']").text()).toBe("loop-updated");
+    expect(wrapper.get("[data-testid='detail-wechat']").text()).toBe("校园微信.2");
     expect(wrapper.find("[data-testid='detail-phone']").exists()).toBe(false);
   });
 
