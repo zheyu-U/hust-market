@@ -1,7 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import App from "../App.vue";
+import { demoApi } from "../api/demo";
 import { installSharedElementTransitions } from "../router";
 import { routes } from "../router/routes";
 
@@ -17,11 +18,6 @@ async function renderAt(path = "/market") {
 }
 
 describe("V2 首页与导航", () => {
-  beforeEach(() => {
-    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
-    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
-  });
-
   it("独立首页可以进入集市，并继续打开契约充电宝", async () => {
     const { wrapper, router } = await renderAt("/");
 
@@ -42,31 +38,50 @@ describe("V2 首页与导航", () => {
     expect(wrapper.text()).toContain("华为充电宝 100W 12000mAh");
   });
 
-  it("首页品牌视频支持播放控制，并在双人物画面循环无限路径", async () => {
+  it("首页品牌动画可暂停并从当前位置继续", async () => {
     const { wrapper } = await renderAt("/");
-
-    const video = wrapper.get<HTMLVideoElement>("[data-testid='brand-video']");
-    expect(video.element.muted).toBe(true);
-    expect(video.attributes("loop")).toBeUndefined();
-    expect(video.attributes("playsinline")).toBeDefined();
-    expect(video.attributes("poster")).toBe("/media/hust-loop-brand-v2-poster.png");
-    expect(wrapper.get("source[type='video/mp4']").attributes("src")).toBe("/media/hust-loop-brand-v2.mp4");
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
-    expect(wrapper.get("[data-testid='brand-animation']").text()).toContain("好物正在校园里流转");
+    const artwork = wrapper.get("[data-testid='brand-animation']");
+    const scene = artwork.get("[data-testid='brand-scene']");
+    const pauseAnimations = vi.fn();
+    const unpauseAnimations = vi.fn();
+    Object.defineProperties(scene.element, {
+      pauseAnimations: { value: pauseAnimations },
+      unpauseAnimations: { value: unpauseAnimations },
+    });
+    expect(scene.attributes("role")).toBe("img");
+    expect(artwork.find("[role='status']").exists()).toBe(false);
 
     await wrapper.get("button[aria-label='暂停品牌动画']").trigger("click");
 
-    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
-    expect(wrapper.get("[data-testid='brand-animation']").classes()).toContain("is-paused");
-    expect(wrapper.get("button[aria-label='播放品牌动画']").attributes("aria-pressed")).toBe("true");
+    expect(pauseAnimations).toHaveBeenCalledTimes(1);
+    expect(artwork.classes()).toContain("is-paused");
+    expect(artwork.text()).not.toContain("动画已暂停");
 
     await wrapper.get("button[aria-label='播放品牌动画']").trigger("click");
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
-    expect(wrapper.get("[data-testid='brand-animation']").classes()).not.toContain("is-paused");
+    expect(unpauseAnimations).toHaveBeenCalledTimes(1);
+    expect(artwork.classes()).not.toContain("is-paused");
+    expect(artwork.find("[role='status']").exists()).toBe(false);
+  });
 
-    await video.trigger("ended");
-    expect(video.element.currentTime).toBe(7.5);
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(3);
+  it("深浅主题共用首页组件，切换时保留品牌动画的暂停状态", async () => {
+    localStorage.setItem("hust-loop-theme", "light");
+    try {
+      const { wrapper } = await renderAt("/");
+      const scene = wrapper.get("[data-testid='brand-scene']");
+      const categoryTrack = wrapper.get("[data-testid='category-track']");
+
+      expect(document.documentElement.dataset.theme).toBe("light");
+      await wrapper.get("button[aria-label='暂停品牌动画']").trigger("click");
+      await wrapper.get("button[aria-label='切换到深色模式']").trigger("click");
+
+      expect(document.documentElement.dataset.theme).toBe("dark");
+      expect(wrapper.get("[data-testid='brand-scene']").element).toBe(scene.element);
+      expect(wrapper.get("[data-testid='category-track']").element).toBe(categoryTrack.element);
+      expect(wrapper.get("[data-testid='brand-animation']").classes()).toContain("is-paused");
+      expect(wrapper.find("button[aria-label='播放品牌动画']").exists()).toBe(true);
+    } finally {
+      localStorage.removeItem("hust-loop-theme");
+    }
   });
 
   it("六种集市分类组成无缝循环卡片，并保留可访问的分类入口", async () => {
@@ -156,20 +171,29 @@ describe("V2 首页与导航", () => {
     expect(wrapper.findAll("[data-reveal].is-visible")).toHaveLength(2);
     expect(wrapper.get(".home-page").classes()).not.toContain("motion-ready");
     expect(addEventListener).not.toHaveBeenCalledWith("scroll", expect.any(Function), { passive: true });
-    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
-    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
     expect(wrapper.get("[data-testid='brand-animation']").classes()).toContain("is-paused");
     expect(wrapper.findAll("[data-story].is-paused")).toHaveLength(3);
-    expect(wrapper.get("button[aria-label='播放品牌动画']").attributes("aria-pressed")).toBe("true");
+    expect(wrapper.find("button[aria-label='播放品牌动画']").exists()).toBe(true);
   });
 });
 
 describe("集市与详情共享元素转场", () => {
   it("前进和返回都复用同一张封面，并在结束后清理状态", async () => {
+    const image = await demoApi.uploadImage(new File(["image"], "cover.jpg", { type: "image/jpeg" }));
+    const listing = await demoApi.createListing({
+      kind: "sell",
+      title: "带照片的充电宝",
+      description: "可当面验货",
+      sourceText: "",
+      area: "韵苑",
+      price: { mode: "amount", amountFen: 26000 },
+      imageIds: [image.id],
+      qq: "00000000",
+    });
     const sharedNames: string[] = [];
     const readSharedName = () => {
       const cover = document.querySelector<HTMLElement>(".detail-gallery")
-        || document.querySelector<HTMLElement>("[data-listing-id='demo-powerbank'] .listing-cover");
+        || document.querySelector<HTMLElement>(`[data-listing-id='${listing.id}'] .listing-cover`);
       return cover?.style.getPropertyValue("view-transition-name") || "";
     };
     const startViewTransition = vi.fn((update: () => void | Promise<void>) => {
@@ -184,11 +208,13 @@ describe("集市与详情共享元素转场", () => {
     Object.defineProperty(document, "startViewTransition", { configurable: true, value: startViewTransition });
 
     try {
-      const { wrapper, router } = await renderAt();
+      const { wrapper, router } = await renderAt("/market?q=带照片的充电宝");
+      expect(wrapper.get(".listing-cover img").attributes("src")).toBe(image.url);
       await wrapper.get("[data-testid='listing-link']").trigger("click");
       await flushPromises();
 
       expect(router.currentRoute.value.name).toBe("listing-detail");
+      expect(wrapper.get(".detail-gallery img").attributes("src")).toBe(image.url);
       expect(startViewTransition).toHaveBeenCalledTimes(1);
       expect(sharedNames).toEqual(["listing-cover", "listing-cover"]);
       expect(document.documentElement.classList.contains("shared-element-transition")).toBe(false);
@@ -209,11 +235,12 @@ describe("集市与详情共享元素转场", () => {
 
 describe("第一阶段：集市列表接详情", () => {
   it("让同一件契约充电宝从列表进入详情", async () => {
-    const { wrapper, router } = await renderAt("/market?kind=sell");
+    const { wrapper, router } = await renderAt("/market?kind=sell&q=充电宝&area=韵苑&category=digital");
 
     expect(wrapper.text()).toContain("华为充电宝 100W 12000mAh");
     expect(wrapper.text()).toContain("¥260");
     expect(wrapper.text()).toContain("韵苑");
+    expect(wrapper.get("[data-testid='listing-link']").attributes("aria-label")).toBe("查看华为充电宝 100W 12000mAh");
 
     await wrapper.get("[data-testid='listing-link']").trigger("click");
     await flushPromises();
@@ -226,19 +253,28 @@ describe("第一阶段：集市列表接详情", () => {
     expect(wrapper.text()).toContain("¥260");
     expect(wrapper.text()).toContain("全新未拆封。");
     expect(wrapper.get("[data-testid='detail-qq']").text()).toBe("00000000");
+
+    await wrapper.get(".back-link").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ kind: "sell", q: "充电宝", area: "韵苑", category: "digital" });
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(1);
   });
 
   it("详情独立链接可直接打开，并复制卖家 QQ", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
 
-    const { wrapper } = await renderAt("/listings/demo-powerbank");
+    const { wrapper, router } = await renderAt("/listings/demo-powerbank");
     await wrapper.get("[data-testid='copy-qq']").trigger("click");
     await flushPromises();
 
     expect(writeText).toHaveBeenCalledWith("00000000");
     expect(wrapper.get("[data-testid='copy-qq']").text()).toBe("已复制");
     expect(wrapper.get("[data-testid='copy-qq']").classes()).toContain("copied");
+
+    await wrapper.get(".back-link").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe("/market");
   });
 
   it("全部、出售与求购分区展示多地点示例", async () => {
@@ -268,7 +304,7 @@ describe("第一阶段：集市列表接详情", () => {
     expect(wrapper.text()).toContain("地点待确认");
   });
 
-  it("六个分类可筛选帖子，并在出售求购切换时保留", async () => {
+  it("分类支持多选、取消和重置，并保留帖子类型", async () => {
     const { wrapper, router } = await renderAt("/market?kind=sell&category=study");
 
     expect(wrapper.findAll(".category-filter button").map((button) => button.text())).toEqual([
@@ -277,7 +313,7 @@ describe("第一阶段：集市列表接详情", () => {
     expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(1);
     expect(wrapper.text()).toContain("线性代数教材 第六版");
     expect(wrapper.text()).not.toContain("华为充电宝 100W 12000mAh");
-    expect(wrapper.get("[data-testid='category-study']").attributes("aria-pressed")).toBe("true");
+    expect(wrapper.get("[data-testid='category-study']").attributes("aria-checked")).toBe("true");
     expect(wrapper.get(".market-showcase-story h2").text()).toBe("宿舍生活站");
     expect(wrapper.findAll(".market-showcase-product img").map((image) => image.attributes("src"))).toEqual([
       "/media/categories/life-lamp.jpg", "/media/categories/life-bed-curtain.png",
@@ -292,13 +328,31 @@ describe("第一阶段：集市列表接详情", () => {
 
     await wrapper.get("[data-testid='category-life']").trigger("click");
     await flushPromises();
-    expect(router.currentRoute.value.query.category).toBe("life");
+    expect(router.currentRoute.value.query.category).toEqual(["study", "life"]);
+    expect(wrapper.get("[data-testid='category-study']").attributes("aria-checked")).toBe("true");
+    expect(wrapper.get("[data-testid='category-life']").attributes("aria-checked")).toBe("true");
+    expect(wrapper.get("[data-testid='category-all']").attributes("aria-pressed")).toBe("false");
     expect(wrapper.get(".market-showcase-story h2").text()).toBe("宿舍生活站");
     expect(wrapper.findAll(".market-showcase-product img").map((image) => image.attributes("src"))).toEqual([
       "/media/categories/life-lamp.jpg", "/media/categories/life-bed-curtain.png",
     ]);
     expect(wrapper.text()).toContain("求购护眼台灯");
+    expect(wrapper.text()).toContain("求购操作系统教材");
+
+    await wrapper.get("[data-testid='category-study']").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toMatchObject({ kind: "want", category: "life" });
+    expect(wrapper.get("[data-testid='category-study']").attributes("aria-checked")).toBe("false");
+    expect(wrapper.text()).toContain("求购护眼台灯");
     expect(wrapper.text()).not.toContain("求购操作系统教材");
+
+    await wrapper.get("[data-testid='category-all']").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ kind: "want" });
+    expect(wrapper.get("[data-testid='category-all']").attributes("aria-pressed")).toBe("true");
+    expect(wrapper.get("[data-testid='category-life']").attributes("aria-checked")).toBe("false");
+    expect(wrapper.text()).toContain("求购护眼台灯");
+    expect(wrapper.text()).toContain("求购操作系统教材");
   });
 
   it("轮播提供键盘与触屏可用的暂停和继续控制", async () => {

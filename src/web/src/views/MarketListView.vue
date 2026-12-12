@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { api, getErrorMessage } from "../api";
-import type { Kind, ListingCategory, ListingPage } from "../api";
+import type { Kind, ListListingsParams, ListingCategory, ListingCursor, ListingPage } from "../api";
 import ListingCard from "../components/ListingCard.vue";
 import { isListingCategory, LISTING_CATEGORIES } from "../utils/listing";
 
@@ -19,14 +19,15 @@ const currentKeyword = computed(() => (typeof route.query.q === "string" ? route
 const currentArea = computed(() =>
   typeof route.query.area === "string" && route.query.area ? route.query.area : "全校",
 );
-const currentCategory = computed<ListingCategory | "">(() =>
-  isListingCategory(route.query.category) ? route.query.category : "",
-);
+const currentCategories = computed<ListingCategory[]>(() => {
+  const raw = route.query.category;
+  return [...new Set((Array.isArray(raw) ? raw : [raw]).filter(isListingCategory))];
+});
 const categoryOptions: Array<{ value: ListingCategory | ""; label: string }> = [
   { value: "", label: "全部" },
   ...LISTING_CATEGORIES,
 ];
-const areaOptions = ["全校", "韵苑", "紫菘", "沁苑"];
+const areaOptions = computed(() => [...new Set(["全校", "韵苑", "紫菘", "沁苑", currentArea.value])]);
 const categoryShowcases: Array<{
   id: ListingCategory;
   title: string;
@@ -73,54 +74,42 @@ const PAGE_SIZE = 20;
 const API_PAGE_LIMIT = 50;
 let latestRequest = 0;
 
-async function requestListings(offset: number, limit: number): Promise<ListingPage> {
-  const filters = {
+async function requestListings(count: number, before?: ListingCursor): Promise<ListingPage> {
+  const filters: ListListingsParams = {
+    kind: currentKind.value || "all",
     q: currentKeyword.value,
     area: currentArea.value,
-    category: currentCategory.value || undefined,
+    category: currentCategories.value.length ? currentCategories.value : undefined,
   };
-  if (currentKind.value) {
-    return api.listListings({ ...filters, kind: currentKind.value, limit, offset });
-  }
+  const items: ListingPage["items"] = [];
+  let remaining: number;
 
-  const target = offset + limit;
-  const pages = await Promise.all((["sell", "want"] as const).map(async (kind) => {
-    const items: ListingPage["items"] = [];
-    let fetched = 0;
-    let available = 0;
+  do {
+    const batch = await api.listListings({
+      ...filters,
+      limit: Math.min(API_PAGE_LIMIT, count - items.length),
+      before,
+    });
+    items.push(...batch.items);
+    remaining = Math.max(0, batch.total - batch.items.length);
+    const last = batch.items.at(-1);
+    if (!last) break;
+    before = last;
+  } while (items.length < count && remaining > 0);
 
-    do {
-      const batch = await api.listListings({
-        ...filters,
-        kind,
-        limit: Math.min(API_PAGE_LIMIT, target - fetched),
-        offset: fetched,
-      });
-      items.push(...batch.items);
-      available = batch.total;
-      if (batch.items.length === 0) break;
-      fetched += batch.items.length;
-    } while (fetched < available && fetched < target);
-
-    return { items, total: available };
-  }));
-
-  const items = pages
-    .flatMap((result) => result.items)
-    .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id))
-    .slice(offset, offset + limit);
-  return { items, total: pages.reduce((sum, result) => sum + result.total, 0) };
+  return { items, total: items.length + remaining };
 }
 
 async function loadListings() {
   const requestId = ++latestRequest;
+  const position = route.meta.marketRestore;
   loading.value = true;
   loadingMore.value = false;
   error.value = "";
   loadMoreError.value = "";
 
   try {
-    const result = await requestListings(0, PAGE_SIZE);
+    const result = await requestListings(Math.max(PAGE_SIZE, position?.count ?? 0));
     if (requestId === latestRequest) page.value = result;
   } catch (reason) {
     if (requestId === latestRequest) {
@@ -130,18 +119,30 @@ async function loadListings() {
   } finally {
     if (requestId === latestRequest) loading.value = false;
   }
+
+  if (position && requestId === latestRequest && !error.value) {
+    await nextTick();
+    if (route.name === "market" && requestId === latestRequest) {
+      window.scrollTo({ top: position.top, behavior: "instant" });
+    }
+  }
 }
 
 async function loadMore() {
-  if (loadingMore.value || page.value.items.length >= page.value.total) return;
+  const before = page.value.items.at(-1);
+  if (loadingMore.value || !before || page.value.items.length >= page.value.total) return;
   const requestId = ++latestRequest;
   loadingMore.value = true;
   loadMoreError.value = "";
 
   try {
-    const result = await requestListings(page.value.items.length, PAGE_SIZE);
+    const result = await requestListings(PAGE_SIZE, before);
     if (requestId === latestRequest) {
-      page.value = { items: [...page.value.items, ...result.items], total: result.total };
+      const previousItems = page.value.items;
+      page.value = {
+        items: [...previousItems, ...result.items],
+        total: previousItems.length + result.total,
+      };
     }
   } catch (reason) {
     if (requestId === latestRequest) loadMoreError.value = getErrorMessage(reason);
@@ -150,7 +151,7 @@ async function loadMore() {
   }
 }
 
-function updateFilters(patch: Record<string, string | undefined>) {
+function updateFilters(patch: Record<string, string | string[] | undefined>) {
   const query = { ...route.query, ...patch };
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === "") delete query[key];
@@ -173,16 +174,17 @@ function selectArea(area: string) {
 }
 
 let categoryDragged = false;
-let suppressCategoryClick = false;
 let dragPointerId = -1;
 let dragStartX = 0;
 let dragStartScroll = 0;
 
 function startCategoryDrag(event: PointerEvent) {
-  if (event.pointerType !== "mouse" || event.button !== 0 || !categoryViewport.value) return;
+  const viewport = categoryViewport.value;
+  if (event.pointerType !== "mouse" || event.button !== 0 || !viewport) return;
+  if (viewport.scrollWidth <= viewport.clientWidth) return;
   dragPointerId = event.pointerId;
   dragStartX = event.clientX;
-  dragStartScroll = categoryViewport.value.scrollLeft;
+  dragStartScroll = viewport.scrollLeft;
   categoryDragged = false;
 }
 
@@ -190,15 +192,12 @@ function moveCategoryDrag(event: PointerEvent) {
   const viewport = categoryViewport.value;
   if (!viewport || event.pointerId !== dragPointerId) return;
   const distance = event.clientX - dragStartX;
-  if (Math.abs(distance) > 4) {
-    if (!categoryDragged) viewport.setPointerCapture(event.pointerId);
-    categoryDragged = true;
-    viewport.classList.add("is-dragging");
-  }
-  if (categoryDragged) {
-    event.preventDefault();
-    viewport.scrollLeft = dragStartScroll - distance;
-  }
+  if (!categoryDragged && Math.abs(distance) <= 4) return;
+  if (!categoryDragged) viewport.setPointerCapture(event.pointerId);
+  categoryDragged = true;
+  viewport.classList.add("is-dragging");
+  event.preventDefault();
+  viewport.scrollLeft = dragStartScroll - distance;
 }
 
 function endCategoryDrag(event: PointerEvent) {
@@ -207,16 +206,19 @@ function endCategoryDrag(event: PointerEvent) {
   viewport.classList.remove("is-dragging");
   if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
   dragPointerId = -1;
-  if (categoryDragged) {
-    suppressCategoryClick = true;
-    window.setTimeout(() => { suppressCategoryClick = false; }, 80);
-  }
+  if (categoryDragged) window.setTimeout(() => { categoryDragged = false; }, 0);
 }
 
 function selectCategory(category: ListingCategory | "") {
-  if (suppressCategoryClick) return;
-  if (category === currentCategory.value) return;
-  updateFilters({ category: category || undefined });
+  if (categoryDragged) return;
+  if (!category) {
+    if (currentCategories.value.length) updateFilters({ category: undefined });
+    return;
+  }
+  const selected = currentCategories.value.includes(category)
+    ? currentCategories.value.filter((item) => item !== category)
+    : [...currentCategories.value, category];
+  updateFilters({ category: selected.length > 1 ? selected : selected[0] });
 }
 
 let showcaseTouchX = 0;
@@ -288,10 +290,17 @@ function handleShowcaseVisibility() {
 watch(
   () => route.fullPath,
   () => {
+    if (route.name !== "market") return;
     searchInput.value = currentKeyword.value;
     void loadListings();
   },
 );
+
+onBeforeRouteLeave((to, from) => {
+  if (to.name === "listing-detail") {
+    to.meta.marketReturn = { path: from.fullPath, count: page.value.items.length, top: window.scrollY };
+  }
+});
 
 onMounted(() => {
   void loadListings();
@@ -308,7 +317,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="market-page">
     <section class="search-panel" aria-label="搜索集市">
-      <form class="search-form" @submit.prevent="submitSearch">
+      <form class="search-form" role="search" @submit.prevent="submitSearch">
         <label class="sr-only" for="market-search">搜索物品</label>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
         <input
@@ -354,7 +363,7 @@ onBeforeUnmount(() => {
             :class="{ active: currentArea === area }"
             :aria-pressed="currentArea === area"
             @click="selectArea(area)"
-          >{{ area === "全校" ? "全部区域" : area }}</button>
+          >{{ area }}</button>
         </div>
       </div>
 
@@ -369,44 +378,44 @@ onBeforeUnmount(() => {
         <div class="market-showcase-story">
           <h2>{{ activeShowcase.title }}</h2>
           <p>{{ activeShowcase.subtitle }}</p>
-          <svg class="market-showcase-art" viewBox="0 0 150 110" fill="none" stroke="#1D1512" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="market-showcase-art" viewBox="0 0 150 110" fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <g v-if="activeShowcase.id === 'life'">
               <path d="M8 99h134M28 99V85h92v14M72 85V63M51 85h43"/>
-              <path d="m69 63 25-39 23 19-26 20z" fill="#FF8A65"/><circle cx="96" cy="24" r="6" fill="#FF4500"/>
+              <path d="m69 63 25-39 23 19-26 20z" fill="var(--accent-soft)"/><circle cx="96" cy="24" r="6" fill="var(--accent)"/>
               <path d="m83 68-16 15M97 66l-2 18M109 61l12 12"/>
-              <path d="M17 85V45h32v40M17 56h32M23 45V31h20v14" fill="#FF4500"/>
-              <path d="M129 85V62M117 62h24l-4 23h-16z" fill="#FF8A65"/>
+              <path d="M17 85V45h32v40M17 56h32M23 45V31h20v14" fill="var(--accent)"/>
+              <path d="M129 85V62M117 62h24l-4 23h-16z" fill="var(--accent-soft)"/>
             </g>
             <g v-else-if="activeShowcase.id === 'study'">
               <circle cx="38" cy="26" r="13" fill="#EFB49B"/><path d="M25 24c2-19 28-20 29 0M18 106V75c0-24 10-35 23-35s22 11 22 35v31M55 64l28 14"/>
-              <path d="M68 43h70l-8 50H76z" fill="#FF4500"/><path d="M103 43v50M68 43l15-9h48l7 9M84 57h38M82 68h20"/>
+              <path d="M68 43h70l-8 50H76z" fill="var(--accent)"/><path d="M103 43v50M68 43l15-9h48l7 9M84 57h38M82 68h20"/>
             </g>
             <g v-else-if="activeShowcase.id === 'sports'">
-              <ellipse cx="55" cy="43" rx="29" ry="37" transform="rotate(-28 55 43)" fill="#FF8A65"/>
+              <ellipse cx="55" cy="43" rx="29" ry="37" transform="rotate(-28 55 43)" fill="var(--accent-soft)"/>
               <path d="m72 73 48 34M36 16l44 55M24 31l45 51M27 60l43-36M40 75l39-36M28 20l52 25M20 39l54 24M26 58l43 20"/>
-              <circle cx="119" cy="24" r="15" fill="#FF4500"/><path d="M109 14c10 4 16 12 19 22M130 13c-10 5-17 13-20 23"/>
+              <circle cx="119" cy="24" r="15" fill="var(--accent)"/><path d="M109 14c10 4 16 12 19 22M130 13c-10 5-17 13-20 23"/>
             </g>
             <g v-else-if="activeShowcase.id === 'transport'">
               <circle cx="32" cy="82" r="25"/><circle cx="116" cy="82" r="25"/>
               <path d="M32 82 59 43l26 39H32Zm27-39h38l19 39M85 82l23-51M97 31h18M59 43 50 30M42 30h20M32 82h116"/>
-              <circle cx="74" cy="22" r="14" fill="#EFB49B"/><path d="M60 20c0-21 29-22 30 0" fill="#1D1512"/>
-              <path d="m62 39 19-5 17 24-23 8-15-18z" fill="#FF4500"/><path d="m81 36 17 8 12-1M66 61 57 82M77 63l8 19"/>
+              <circle cx="74" cy="22" r="14" fill="#EFB49B"/><path d="M60 20c0-21 29-22 30 0" fill="var(--ink)"/>
+              <path d="m62 39 19-5 17 24-23 8-15-18z" fill="var(--accent)"/><path d="m81 36 17 8 12-1M66 61 57 82M77 63l8 19"/>
             </g>
             <g v-else-if="activeShowcase.id === 'digital'">
-              <rect x="48" y="8" width="58" height="94" rx="12" fill="#FF8A65"/><path d="M67 18h20M72 92h10M41 55V44a34 34 0 0 1 68 0v11"/>
-              <rect x="29" y="49" width="17" height="31" rx="8" fill="#FF4500"/><rect x="104" y="49" width="17" height="31" rx="8" fill="#FF4500"/>
+              <rect x="48" y="8" width="58" height="94" rx="12" fill="var(--accent-soft)"/><path d="M67 18h20M72 92h10M41 55V44a34 34 0 0 1 68 0v11"/>
+              <rect x="29" y="49" width="17" height="31" rx="8" fill="var(--accent)"/><rect x="104" y="49" width="17" height="31" rx="8" fill="var(--accent)"/>
               <path d="M20 41c-9 13-9 29 0 42M130 41c9 13 9 29 0 42"/>
             </g>
             <g v-else>
-              <path d="M44 62C23 60 11 73 17 87c6 17 31 17 41 3 6-8 10-8 17-2 14 12 35 1 32-16-3-16-23-21-36-9-10 9-18 9-27-1Z" fill="#FF4500"/>
-              <circle cx="56" cy="73" r="9" fill="#F5F1E9"/><path d="m70 64 59-53 10 11L80 74M126 14l6-10 18 16-10 9M85 57l11 11M95 49l11 11M105 41l11 11M115 33l11 11"/>
-              <path d="M22 36V14l19-4v21"/><circle cx="16" cy="37" r="7" fill="#FF8A65"/><circle cx="35" cy="32" r="7" fill="#FF8A65"/>
+              <path d="M44 62C23 60 11 73 17 87c6 17 31 17 41 3 6-8 10-8 17-2 14 12 35 1 32-16-3-16-23-21-36-9-10 9-18 9-27-1Z" fill="var(--accent)"/>
+              <circle cx="56" cy="73" r="9" fill="var(--paper)"/><path d="m70 64 59-53 10 11L80 74M126 14l6-10 18 16-10 9M85 57l11 11M95 49l11 11M105 41l11 11M115 33l11 11"/>
+              <path d="M22 36V14l19-4v21"/><circle cx="16" cy="37" r="7" fill="var(--accent-soft)"/><circle cx="35" cy="32" r="7" fill="var(--accent-soft)"/>
             </g>
           </svg>
         </div>
         <div class="market-showcase-products">
           <div v-for="image in activeShowcase.images" :key="image.src" class="market-showcase-product">
-            <img :src="image.src" :alt="image.alt" draggable="false" decoding="async">
+            <img :src="image.src" :alt="image.alt" draggable="false" decoding="async" loading="lazy">
           </div>
         </div>
         <button
@@ -427,7 +436,7 @@ onBeforeUnmount(() => {
         ref="categoryViewport"
         class="category-filter"
         role="group"
-        aria-label="物品分类"
+        aria-label="物品分类，可多选"
         @pointerdown="startCategoryDrag"
         @pointermove="moveCategoryDrag"
         @pointerup="endCategoryDrag"
@@ -438,10 +447,17 @@ onBeforeUnmount(() => {
           :key="option.value || 'all'"
           type="button"
           :data-testid="`category-${option.value || 'all'}`"
-          :class="{ active: currentCategory === option.value }"
-          :aria-pressed="currentCategory === option.value"
+          :class="{ active: option.value ? currentCategories.includes(option.value) : !currentCategories.length }"
+          :role="option.value ? 'checkbox' : undefined"
+          :aria-checked="option.value ? currentCategories.includes(option.value) : undefined"
+          :aria-pressed="option.value ? undefined : !currentCategories.length"
           @click="selectCategory(option.value)"
-        >{{ option.label }}</button>
+        >
+          <span v-if="option.value" class="category-check" aria-hidden="true">
+            <svg v-if="currentCategories.includes(option.value)" viewBox="0 0 16 16"><path d="m3 8 3 3 7-7" /></svg>
+          </span>
+          {{ option.label }}
+        </button>
       </div>
     </section>
 
@@ -467,15 +483,13 @@ onBeforeUnmount(() => {
         <h3>这里还没有相关帖子</h3>
       </div>
 
-      <TransitionGroup v-else tag="div" name="listing" class="listing-grid" appear>
+      <div v-else class="listing-grid">
         <ListingCard
-          v-for="(item, index) in page.items"
+          v-for="item in page.items"
           :key="item.id"
           :listing="item"
-          :index="index"
-          :style="{ transitionDelay: `${Math.min(index, 7) * 45}ms` }"
         />
-      </TransitionGroup>
+      </div>
 
       <div v-if="!loading && !error && page.items.length < page.total" class="load-more">
         <p v-if="loadMoreError" class="form-error" role="alert">{{ loadMoreError }}</p>

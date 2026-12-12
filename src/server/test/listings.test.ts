@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { buildApp } from "../src/app.js";
-import type { CreateListingInput } from "../src/types.js";
+import type { CreateListingInput, ListingDetail, ListingPage } from "../src/types.js";
 
 const powerBank: CreateListingInput = {
   kind: "sell",
@@ -109,6 +109,53 @@ test("默认只查出售，求购和空价格按契约返回", async (t) => {
   });
   assert.equal(wants.json().total, 1);
   assert.equal(wants.json().items[0].kind, "want");
+});
+
+test("全部模式按时间和 ID 翻页，支持期间发新帖和结束游标帖子", async (t) => {
+  const app = await buildApp({ databasePath: ":memory:" });
+  t.after(() => app.close());
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-07T10:00:00Z") });
+
+  const sell = await app.inject({ method: "POST", url: "/api/listings", payload: powerBank });
+  const want = await app.inject({
+    method: "POST",
+    url: "/api/listings",
+    payload: { ...powerBank, kind: "want" },
+  });
+  assert.equal(sell.statusCode, 201);
+  assert.equal(want.statusCode, 201);
+
+  const originalIds = [sell.json<ListingDetail>().id, want.json<ListingDetail>().id].sort().reverse();
+  const first = await app.inject({ method: "GET", url: "/api/listings?kind=all&limit=1" });
+  const firstPage = first.json<ListingPage>();
+  assert.equal(firstPage.total, 2);
+  assert.deepEqual(firstPage.items.map((item) => item.id), originalIds.slice(0, 1));
+  const { id, createdAt } = firstPage.items[0]!;
+
+  t.mock.timers.tick(1000);
+  const newListing = await app.inject({ method: "POST", url: "/api/listings", payload: powerBank });
+  assert.equal(newListing.statusCode, 201);
+
+  const pageQuery = new URLSearchParams({ kind: "all", limit: "1", beforeCreatedAt: createdAt, beforeId: id });
+  const next = await app.inject({ method: "GET", url: `/api/listings?${pageQuery}` });
+  assert.equal(next.statusCode, 200);
+  assert.equal(next.json<ListingPage>().total, 1);
+  assert.deepEqual(next.json<ListingPage>().items.map((item) => item.id), originalIds.slice(1));
+
+  const closed = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    headers: { cookie: ownerCookie(sell.json<ListingDetail>().id === id ? sell : want) },
+    payload: { status: "closed" },
+  });
+  assert.equal(closed.statusCode, 200);
+  const afterClose = await app.inject({ method: "GET", url: `/api/listings?${pageQuery}` });
+  assert.deepEqual(afterClose.json(), next.json());
+
+  pageQuery.delete("beforeId");
+  const incomplete = await app.inject({ method: "GET", url: `/api/listings?${pageQuery}` });
+  assert.equal(incomplete.statusCode, 400);
+  assert.equal(incomplete.json().error.field, "beforeId");
 });
 
 test("非法字段和不存在详情返回契约错误", async (t) => {
@@ -289,7 +336,7 @@ test("关闭服务后 SQLite 中的帖子仍然存在", async (t) => {
   await second.close();
 });
 
-test("联系方式至少填一项，QQ 需为数字，省略 qq 可用微信发布", async (t) => {
+test("联系方式至少填一项，微信可按文本填写并单独用于发布", async (t) => {
   const app = await buildApp({ databasePath: ":memory:" });
   t.after(() => app.close());
 
@@ -308,12 +355,12 @@ test("联系方式至少填一项，QQ 需为数字，省略 qq 可用微信发�
   });
   assert.equal(badQq.statusCode, 400);
 
-  const badWechat = await app.inject({
+  const blankWechat = await app.inject({
     method: "POST",
     url: "/api/listings",
-    payload: { ...powerBank, qq: "12345678", wechat: "123_abc" },
+    payload: { ...powerBank, qq: undefined, wechat: "  " },
   });
-  assert.equal(badWechat.statusCode, 400);
+  assert.equal(blankWechat.statusCode, 400);
 
   const badPhone = await app.inject({
     method: "POST",
@@ -328,13 +375,13 @@ test("联系方式至少填一项，QQ 需为数字，省略 qq 可用微信发�
     payload: {
       ...powerBank,
       qq: undefined,
-      wechat: "campus_seller",
+      wechat: " 123_abc ",
       category: "digital",
     },
   });
   assert.equal(wechatOnly.statusCode, 201);
   assert.equal(wechatOnly.json().qq, undefined);
-  assert.equal(wechatOnly.json().wechat, "campus_seller");
+  assert.equal(wechatOnly.json().wechat, "123_abc");
   assert.equal(wechatOnly.json().category, "digital");
 
   const feed = await app.inject({ method: "GET", url: "/api/listings" });
@@ -358,12 +405,12 @@ test("编辑可更新分类和联系方式，不能清空全部联系方式", as
     method: "PATCH",
     url: `/api/listings/${id}`,
     headers: { cookie: owner },
-    payload: { category: "life", wechat: "campus_seller", phone: "13800138000" },
+    payload: { category: "life", wechat: "校园微信.2", phone: "13800138000" },
   });
   assert.equal(edited.statusCode, 200);
   assert.equal(edited.json().category, "life");
   assert.equal(edited.json().qq, "00000000");
-  assert.equal(edited.json().wechat, "campus_seller");
+  assert.equal(edited.json().wechat, "校园微信.2");
   assert.equal(edited.json().phone, "13800138000");
 
   const cleared = await app.inject({
@@ -373,6 +420,15 @@ test("编辑可更新分类和联系方式，不能清空全部联系方式", as
     payload: { qq: "", wechat: "", phone: "" },
   });
   assert.equal(cleared.statusCode, 400);
+
+  const clearedWechat = await app.inject({
+    method: "PATCH",
+    url: `/api/listings/${id}`,
+    headers: { cookie: owner },
+    payload: { wechat: "" },
+  });
+  assert.equal(clearedWechat.statusCode, 200);
+  assert.equal(clearedWechat.json().wechat, undefined);
 
   const stillThere = await app.inject({
     method: "GET",

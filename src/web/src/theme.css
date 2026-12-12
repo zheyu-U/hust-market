@@ -1,0 +1,260 @@
+/* 深浅主题的界面色和插画色。 */
+:root {
+  color-scheme: dark;
+
+  /* 基础色 */
+  --bg: #121212;
+  --surface: #1b1b1a;
+  --surface-raised: #252524;
+  --text: #f4f1ea;
+  --muted: #aaa69f;
+  --text-subtle: #817d76;
+  --line: #30302e;
+
+  /* 主色和衍生色 */
+  --accent: #ff4500;
+  --accent-wash: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  --accent-hover: color-mix(in srgb, var(--accent) 80%, var(--white));
+  --accent-soft: color-mix(in srgb, var(--accent) 60%, var(--white));
+  --accent-deep: color-mix(in srgb, var(--accent) 78%, black);
+  --accent-pale: color-mix(in srgb, var(--accent) 34%, var(--white));
+  --accent-shade: color-mix(in srgb, var(--accent) 11%, var(--ink));
+  --text-on-accent: #160b06;
+  --text-on-accent-hover: var(--text-on-accent);
+  --text-on-accent-deep: var(--paper);
+
+  /* 浅色版面与插画文字 */
+  --paper: #f5f1e9;
+  --ink: #1d1512;
+  --paper-text: #1d1d1f;
+  --paper-muted: #5c5750;
+  --paper-link: color-mix(in srgb, var(--accent) 68%, var(--ink));
+  --white: #fff;
+
+  /* 分类插画线稿：深浅主题下都画在深色与橙色底上，不随主题翻转 */
+  --artwork-line: #f4f1ea;
+  --artwork-line-soft: #aaa69f;
+  --artwork-device: #121212;
+
+  /* 导航、列表和状态提示 */
+  --header-surface: var(--bg);
+  --header-action-surface: var(--accent);
+  --header-action-text: var(--text-on-accent);
+  --nav-surface: #181817;
+  --nav-shadow: #00000066;
+  --demo-surface: #181715;
+  --demo-border: color-mix(in srgb, var(--accent) 10%, var(--demo-surface));
+  --search-focus-border: color-mix(in srgb, var(--accent) 30%, var(--surface-raised));
+  --filter-hover-border: color-mix(in srgb, var(--accent) 24%, var(--line));
+  --cover-border: #20201f;
+  --cover-hover-surface: color-mix(in srgb, var(--accent) 2%, var(--surface));
+  --cover-hover-border: color-mix(in srgb, var(--accent) 18%, var(--line));
+  --text-hover: #fffaf5;
+  --status-surface: #262624;
+  --status-border: #55514b;
+  --category-text: #d5cec5;
+  --category-surface: #201f1d;
+  --category-border: #45403a;
+  --owner-surface: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  --owner-border: var(--search-focus-border);
+  --gallery-surface: #151515;
+  --showcase-surface: var(--paper);
+  --showcase-border: transparent;
+  --gallery-shadow: #1d1d1c;
+  --description-text: #d0ccc5;
+
+  /* 表单和发布反馈 */
+  --panel-surface: #1c1b19;
+  --panel-border: #39342f;
+  --panel-shadow: #08060573;
+  --publish-icon-surface: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  --publish-icon-border: color-mix(in srgb, var(--accent) 20%, var(--line));
+  --publish-tab-border: #302d29;
+  --label-text: #d2ccc3;
+  --field-surface: #131312;
+  --field-border: #3a3631;
+  --field-hover-border: color-mix(in srgb, var(--accent) 17%, var(--line));
+  --field-focus-surface: color-mix(in srgb, var(--accent) 2%, var(--field-surface));
+  --field-placeholder: #99938b;
+  --focus-border: color-mix(in srgb, var(--accent) 36%, var(--surface-raised));
+  --upload-border: #46433e;
+  --upload-hover-surface: color-mix(in srgb, var(--accent) 3%, var(--bg));
+  --publish-upload-surface: #151514;
+  --publish-upload-border: color-mix(in srgb, var(--accent) 16%, var(--line));
+  --publish-upload-hover-surface: color-mix(in srgb, var(--accent) 3%, var(--publish-upload-surface));
+  --form-divider: #35312d;
+  --error-text: #ff9c7d;
+  --error-surface: #251814;
+  --error-border: #74311d;
+  --error-outline: #ff6140;
+  --notice-border: #7d7870;
+  --success-hover-border: color-mix(in srgb, var(--accent) 31%, var(--line));
+  --success-shadow: #09080780;
+  --success-photo-surface: #e8e4db;
+  --success-artwork-surface: #1a1917;
+  --success-status-surface: #211f1c;
+
+  /* 首页故事和分类卡片的辅助色 */
+  --story-offer-surface: var(--accent);
+  --story-offer-text: var(--text-on-accent);
+  --story-meet-surface: var(--accent-soft);
+  --story-accent-muted: color-mix(in srgb, var(--text-on-accent) 92%, var(--accent));
+  --story-soft-ink: #241713;
+  --story-soft-muted: color-mix(in srgb, var(--story-soft-ink) 87%, var(--accent-soft));
+  --story-paper-muted: #6e6e73;
+  --category-life-surface: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  --category-pale-ink: #2b1812;
+  --category-pale-muted: color-mix(in srgb, var(--category-pale-ink) 84%, var(--accent-pale));
+}
+
+.home-story-section {
+  --story-ink: var(--story-offer-text);
+  --story-muted: color-mix(in srgb, var(--story-ink) 92%, var(--story-bg));
+  --story-word: color-mix(in srgb, var(--story-ink) 5.5%, transparent);
+  --story-dot: var(--accent);
+  --story-active-text: var(--paper);
+}
+
+@supports (color: contrast-color(black)) {
+  :root {
+    --text-on-accent: contrast-color(var(--accent));
+    --text-on-accent-hover: contrast-color(var(--accent-hover));
+    --text-on-accent-deep: contrast-color(var(--accent-deep));
+    --story-soft-ink: contrast-color(var(--accent-soft));
+    --category-pale-ink: contrast-color(var(--accent-pale));
+  }
+
+  .home-story-section {
+    --story-active-text: contrast-color(var(--story-ink));
+  }
+}
+
+.story-offer {
+  --story-bg: var(--story-offer-surface);
+}
+
+.story-meet {
+  --story-bg: var(--story-meet-surface);
+  --story-ink: var(--story-soft-ink);
+  --story-muted: var(--story-soft-muted);
+}
+
+.story-loop {
+  --story-bg: var(--paper);
+  --story-ink: var(--paper-text);
+  --story-muted: var(--story-paper-muted);
+  --story-word: color-mix(in srgb, var(--accent-deep) 6%, transparent);
+  --story-dot: var(--accent-deep);
+}
+
+.category-card[data-category="digital"] {
+  --card-bg: var(--accent);
+  --card-lower: var(--surface);
+  --card-ink: var(--text-on-accent);
+  --card-muted: var(--story-accent-muted);
+  --card-accent: var(--paper);
+}
+
+.category-card[data-category="books"] {
+  --card-bg: var(--paper);
+  --card-lower: var(--accent);
+  --card-ink: var(--paper-text);
+  --card-muted: var(--paper-muted);
+  --card-accent: var(--accent-deep);
+}
+
+.category-card[data-category="sports"] {
+  --card-bg: var(--accent-soft);
+  --card-lower: var(--accent-shade);
+  --card-ink: var(--story-soft-ink);
+  --card-muted: var(--story-soft-muted);
+  --card-accent: var(--paper);
+}
+
+.category-card[data-category="life"] {
+  --card-bg: var(--category-life-surface);
+  --card-lower: var(--paper);
+  --card-ink: var(--text);
+  --card-muted: var(--muted);
+  --card-accent: var(--accent-hover);
+}
+
+.category-card[data-category="commute"] {
+  --card-bg: var(--accent-deep);
+  --card-lower: var(--bg);
+  --card-ink: var(--text-on-accent-deep);
+  --card-muted: var(--text-on-accent-deep);
+  --card-accent: var(--text-on-accent-deep);
+}
+
+.category-card[data-category="other"] {
+  --card-bg: var(--accent-pale);
+  --card-lower: var(--accent-deep);
+  --card-ink: var(--category-pale-ink);
+  --card-muted: var(--category-pale-muted);
+  --card-accent: var(--accent-deep);
+}
+
+/* 亮色界面以中性底色和白色内容面建立层次。 */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f5f5f7;
+  --surface: #fff;
+  --surface-raised: #ededf0;
+  --text: #1d1d1f;
+  --muted: #56565e;
+  --text-subtle: #62626b;
+  --line: #dedee3;
+
+  --accent: #bf3c13;
+  --accent-hover: #9c2d0b;
+  --accent-wash: #fff0ea;
+  --text-on-accent: var(--white);
+  --text-on-accent-hover: var(--white);
+
+  --paper: #f7f7f9;
+  --paper-muted: var(--muted);
+  --paper-link: var(--accent);
+  --header-surface: var(--surface);
+  --header-action-surface: var(--accent-wash);
+  --header-action-text: var(--accent-hover);
+  --nav-surface: var(--surface);
+  --nav-shadow: #1d1d1f1a;
+  --demo-surface: var(--bg);
+  --demo-border: var(--line);
+  --status-border: #b5b5be;
+  --gallery-surface: var(--surface);
+  --showcase-surface: var(--surface);
+  --showcase-border: var(--line);
+  --description-text: #424249;
+
+  --panel-surface: var(--surface);
+  --panel-border: var(--line);
+  --panel-shadow: #2525380a;
+  --publish-tab-border: var(--line);
+  --label-text: var(--text);
+  --field-surface: #f8f8fa;
+  --field-border: #d4d4db;
+  --field-hover-border: var(--status-border);
+  --field-focus-surface: var(--surface);
+  --field-placeholder: var(--text-subtle);
+  --focus-border: var(--accent);
+  --upload-border: var(--status-border);
+  --publish-upload-surface: var(--bg);
+  --publish-upload-border: var(--upload-border);
+  --publish-upload-hover-surface: var(--surface-raised);
+  --form-divider: var(--line);
+  --error-text: #a72727;
+  --error-surface: #fff0f0;
+  --error-border: #efc1c1;
+  --error-outline: #bd3737;
+  --notice-border: #94949e;
+  --success-shadow: #25253814;
+  --success-artwork-surface: var(--bg);
+  --success-status-surface: var(--surface-raised);
+
+  --story-offer-surface: var(--accent-wash);
+  --story-offer-text: var(--ink);
+  --story-meet-surface: var(--surface);
+}

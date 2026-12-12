@@ -85,7 +85,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     "/api/listings",
     { schema: { body: createListingSchema } },
     async (request, reply) => {
-      if (!request.body.qq && !request.body.wechat && !request.body.phone) {
+      if (!request.body.qq && !request.body.wechat?.trim() && !request.body.phone) {
         throw invalidInput("qq");
       }
       const ownerId = owners.ensure(request, reply);
@@ -98,7 +98,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.get<{ Querystring: ListingQuery }>(
     "/api/listings",
     { schema: { querystring: listQuerySchema } },
-    async (request) => db.listListings(request.query),
+    async ({ query }) => {
+      if (query.beforeCreatedAt && !query.beforeId) throw invalidInput("beforeId");
+      if (query.beforeId && !query.beforeCreatedAt) throw invalidInput("beforeCreatedAt");
+      return db.listListings(query);
+    },
   );
 
   app.get<{ Params: { id: string } }>(

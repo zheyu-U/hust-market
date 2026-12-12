@@ -157,9 +157,6 @@ function validate(price: Price | null): string {
   if (qq.value.trim() && !/^[0-9]+$/.test(qq.value.trim())) {
     return "QQ 号只能是数字。";
   }
-  if (wechat.value.trim() && !/^[A-Za-z][A-Za-z0-9_-]{5,19}$/.test(wechat.value.trim())) {
-    return "微信号需以字母开头，6-20 位字母、数字、下划线或短横线。";
-  }
   if (phone.value.trim() && !/^1[0-9]{10}$/.test(phone.value.trim())) {
     return "请输入有效的大陆手机号码。";
   }

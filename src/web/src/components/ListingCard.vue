@@ -3,13 +3,7 @@ import type { ListingSummary } from "../api";
 import { formatArea, formatDate, formatPrice, formatStatus } from "../utils/listing";
 import ProductArtwork from "./ProductArtwork.vue";
 
-withDefaults(
-  defineProps<{
-    listing: ListingSummary;
-    index?: number;
-  }>(),
-  { index: 0 },
-);
+defineProps<{ listing: ListingSummary }>();
 </script>
 
 <template>
@@ -21,30 +15,21 @@ withDefaults(
       data-testid="listing-link"
     >
       <div class="listing-cover">
-        <span class="item-index">ITEM / {{ String(index + 1).padStart(2, "0") }}</span>
-        <img
-          v-if="listing.coverUrl"
-          :src="listing.coverUrl"
-          :alt="listing.title"
-          loading="lazy"
-        />
+        <img v-if="listing.coverUrl" :src="listing.coverUrl" alt="" loading="lazy" />
         <ProductArtwork v-else :title="listing.title" />
         <span class="kind-pill">{{ listing.kind === "sell" ? "出售" : "求购" }}</span>
       </div>
-
       <div class="listing-card-body">
-        <div class="listing-card-heading">
-          <h3>{{ listing.title }}</h3>
-          <span :class="['status-pill', `status-${listing.status}`]">
-            {{ formatStatus(listing.status, listing.kind) }}
-          </span>
-        </div>
-        <p class="listing-subtitle">{{ formatStatus(listing.status, listing.kind) }} · {{ formatDate(listing.createdAt) }}</p>
+        <h3>{{ listing.title }}</h3>
+        <p class="listing-subtitle">
+          <template v-if="listing.status === 'closed'">{{ formatStatus(listing.status, listing.kind) }} · </template>
+          <time :datetime="listing.createdAt">{{ formatDate(listing.createdAt) }}</time>
+        </p>
         <p class="listing-price">{{ formatPrice(listing.price, listing.kind) }}</p>
-        <div class="listing-meta">
+        <p class="listing-meta">
           <span>{{ formatArea(listing.area) }}</span>
-          <span class="listing-more">查看详情 <span aria-hidden="true">→</span></span>
-        </div>
+          <span class="listing-more" aria-hidden="true">查看详情 →</span>
+        </p>
       </div>
     </RouterLink>
   </article>

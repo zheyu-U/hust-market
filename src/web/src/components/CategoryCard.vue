@@ -15,13 +15,6 @@ withDefaults(defineProps<{
     :to="category.to"
     :tabindex="duplicate ? -1 : undefined"
     :aria-label="duplicate ? undefined : `浏览${category.title}`"
-    :style="{
-      '--card-bg': category.bg,
-      '--card-lower': category.lower,
-      '--card-ink': category.ink,
-      '--card-muted': category.muted,
-      '--card-accent': category.accent,
-    }"
   >
     <span class="category-ghost" aria-hidden="true">{{ category.index }}</span>
     <span class="category-card-header">

@@ -8,6 +8,7 @@ export type Image = components["schemas"]["Image"];
 export type ListingSummary = components["schemas"]["ListingSummary"];
 export type ListingDetail = components["schemas"]["ListingDetail"];
 export type ListingPage = components["schemas"]["ListingPage"];
+export type ListingCursor = Pick<ListingSummary, "createdAt" | "id">;
 export type DraftInput = Extract<components["schemas"]["DraftInput"], { kind: Kind }>;
 export type DraftResult = components["schemas"]["DraftResult"];
 export type CreateListing = components["schemas"]["CreateListing"];
@@ -15,13 +16,14 @@ export type UpdateListing = components["schemas"]["UpdateListing"];
 export type ErrorResponse = components["schemas"]["Error"];
 
 export interface ListListingsParams {
-  kind?: Kind;
+  kind?: Kind | "all";
   q?: string;
   area?: string | null;
   /** 前端分类筛选；HTTP 模式基于现有契约结果过滤，不新增服务端参数。 */
-  category?: ListingCategory;
+  category?: ListingCategory | ListingCategory[];
   limit?: number;
   offset?: number;
+  before?: ListingCursor;
 }
 
 export interface PaginationParams {

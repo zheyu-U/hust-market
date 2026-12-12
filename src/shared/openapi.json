@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "hust-market 校园二手集市 API", "version": "0.1.0", "description": "比赛版约定，供前后端并行开发。"},
+  "info": {"title": "HUST LOOP 校园二手集市 API", "version": "0.1.0", "description": "比赛版约定，供前后端并行开发。"},
   "servers": [
     {"url": "/api"}
   ],
@@ -9,13 +9,13 @@
       "get": {
         "operationId": "listListings",
         "summary": "查询集市上还有效的帖子",
-        "description": "默认出售，按 createdAt 降序，同一时刻按 id 降序。只返回 open。",
+        "description": "默认出售，kind=all 同时查询出售和求购。只返回 open，按 createdAt 降序，同一时刻按 id 降序。",
         "parameters": [
           {
             "name": "kind",
             "in": "query",
-            "schema": {"$ref": "#/components/schemas/Kind", "default": "sell"},
-            "description": "出售或求购"
+            "schema": {"type": "string", "enum": ["sell", "want", "all"], "default": "sell"},
+            "description": "出售、求购或全部"
           },
           {
             "name": "q",
@@ -40,11 +40,23 @@
             "in": "query",
             "schema": {"type": "integer", "minimum": 0, "default": 0},
             "description": "已跳过的记录数"
+          },
+          {
+            "name": "beforeCreatedAt",
+            "in": "query",
+            "schema": {"type": "string", "format": "date-time"},
+            "description": "上一页末条帖子的 createdAt，与 beforeId 一起传入，查询排序在该帖子之后的结果。"
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "schema": {"$ref": "#/components/schemas/Id"},
+            "description": "上一页末条帖子的 id，与 beforeCreatedAt 一起传入。"
           }
         ],
         "responses": {
           "200": {
-            "description": "没有匹配记录时，items=[] 且 total=0。如果 offset 跳过了全部匹配记录，items 为空，total 仍保留匹配总数。",
+            "description": "total 为应用筛选和游标后的匹配数，计算时不扣除 offset。没有匹配记录时，items=[] 且 total=0。",
             "content": {
               "application/json": {
                 "schema": {"$ref": "#/components/schemas/ListingPage"},
@@ -317,7 +329,7 @@
         "description": "物品所在地或交易区域显示名，例如韵苑。未知为 null，全校检索时省略 area 参数。"
       },
       "QQ": {"type": "string", "pattern": "^[0-9]+$", "maxLength": 20, "description": "选填 QQ 号，作为字符串传输，仅允许数字。"},
-      "Wechat": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{5,19}$", "description": "选填微信号，字母开头，6-20 位字母、数字、下划线或短横线。"},
+      "Wechat": {"type": "string", "description": "选填微信号，按文本填写。"},
       "Phone": {"type": "string", "pattern": "^1[0-9]{10}$", "description": "选填手机号码。"},
       "Price": {
         "oneOf": [
@@ -410,7 +422,7 @@
           "phone": {"$ref": "#/components/schemas/Phone"}
         },
         "required": ["kind", "title", "description", "sourceText", "area", "price", "imageIds"],
-        "description": "联系方式至少填写一项。qq 仅允许数字，wechat 需符合微信号的字母数字规则，phone 为大陆手机号。",
+        "description": "联系方式至少填写一项。qq 仅允许数字，wechat 按文本填写，phone 为大陆手机号。",
         "additionalProperties": false
       },
       "UpdateListing": {
@@ -424,7 +436,7 @@
           "price": {"$ref": "#/components/schemas/Price"},
           "imageIds": {"$ref": "#/components/schemas/ImageIds"},
           "qq": {"oneOf": [{"$ref": "#/components/schemas/QQ"}, {"const": ""}]},
-          "wechat": {"oneOf": [{"$ref": "#/components/schemas/Wechat"}, {"const": ""}]},
+          "wechat": {"$ref": "#/components/schemas/Wechat"},
           "phone": {"oneOf": [{"$ref": "#/components/schemas/Phone"}, {"const": ""}]},
           "status": {"const": "closed"}
         },

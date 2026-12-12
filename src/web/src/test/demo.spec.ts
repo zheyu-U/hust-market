@@ -23,6 +23,11 @@ describe("OpenAPI 充电宝样例", () => {
     expect(studyWants.total).toBe(1);
     expect(studyWants.items[0].title).toBe("求购操作系统教材");
 
+    const combined = await demoApi.listListings({ kind: "want", category: ["study", "life"] });
+    expect(combined.items.map((item) => item.title)).toEqual([
+      "求购操作系统教材", "求购护眼台灯",
+    ]);
+
     const transportWants = await demoApi.listListings({ kind: "want", category: "transport" });
     expect(transportWants.total).toBe(1);
     expect(transportWants.items[0].title).toBe("求购校园通勤自行车");
@@ -46,5 +51,19 @@ describe("OpenAPI 充电宝样例", () => {
       items: [],
       total: 0,
     });
+  });
+
+  it("每条演示帖子都有多张示例照片，且列表与详情封面一致", async () => {
+    const all = await demoApi.listListings({ kind: "all", limit: 50 });
+    expect(all.items.length).toBeGreaterThan(0);
+
+    for (const summary of all.items) {
+      expect(summary.coverUrl, summary.title).toMatch(/^\/media\/listings\//);
+
+      const detail = await demoApi.getListing(summary.id);
+      expect(detail.images.length, detail.title).toBeGreaterThanOrEqual(2);
+      expect(detail.images[0]!.url).toBe(summary.coverUrl);
+      expect(new Set(detail.images.map((image) => image.id)).size).toBe(detail.images.length);
+    }
   });
 });

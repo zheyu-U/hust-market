@@ -76,11 +76,13 @@ onBeforeUnmount(() => {
 <template>
   <div ref="homePage" class="home-page">
     <section class="home-hero" aria-labelledby="home-title">
-      <h1 id="home-title">好物不毕业</h1>
-      <p class="home-lead">让闲置，在校园里继续向前</p>
-      <div class="home-actions">
-        <RouterLink class="primary-button button-link" to="/publish">发布闲置</RouterLink>
-        <RouterLink class="home-market-link" to="/market">逛逛集市</RouterLink>
+      <div class="home-hero-copy">
+        <h1 id="home-title">好物不毕业</h1>
+        <p class="home-lead">让闲置，在校园里继续向前</p>
+        <div class="home-actions">
+          <RouterLink class="primary-button button-link" to="/publish">发布闲置</RouterLink>
+          <RouterLink class="home-market-link" to="/market">逛逛集市</RouterLink>
+        </div>
       </div>
 
       <div class="home-product-stage">

@@ -2,7 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { describe, expect, it, vi } from "vitest";
 import App from "../App.vue";
-import { api } from "../api";
+import { api, type ListListingsParams } from "../api";
 import { demoApi } from "../api/demo";
 import { routes } from "../router/routes";
 
@@ -31,7 +31,7 @@ async function renderAt(path: string) {
 }
 
 describe("第三阶段：前端交付验收", () => {
-  it("全部模式分页请求不超过 API 上限且不漏结果", async () => {
+  it("全部模式分页期间有新帖时，继续读取原列表较早的帖子", async () => {
     const pageSize = 50;
     const sellCount = 55;
     const wantCount = 40;
@@ -61,19 +61,29 @@ describe("第三阶段：前端交付验收", () => {
         updatedAt: new Date(Date.UTC(2026, 11, 8)).toISOString(),
       })),
     ];
-    const calls: Array<{ kind?: string; limit?: number; offset?: number }> = [];
+    const expectedIds = allItems.map((item) => item.id);
+    const calls: ListListingsParams[] = [];
     vi.spyOn(api, "listListings").mockImplementation(async (params) => {
       const limit = params?.limit ?? 20;
       const offset = params?.offset ?? 0;
+      const before = params?.before;
       calls.push({ ...params });
       if (limit > pageSize) throw new Error(`limit ${limit} 超过上限`);
 
-      const items = allItems.filter((item) => item.kind === (params?.kind || "sell"));
+      const items = allItems.filter((item) =>
+        (params?.kind === "all" || item.kind === (params?.kind || "sell"))
+        && (!before || item.createdAt < before.createdAt));
       return { items: items.slice(offset, offset + limit), total: items.length };
     });
     const { wrapper } = await renderAt("/market");
 
     expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(20);
+    allItems.unshift({
+      ...allItems[0]!,
+      id: "want-just-published",
+      kind: "want",
+      createdAt: "2026-12-10T00:00:00.000Z",
+    });
     await wrapper.get("[data-testid='load-more-market']").trigger("click");
     await flushPromises();
     expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(40);
@@ -88,21 +98,39 @@ describe("第三阶段：前端交付验收", () => {
     await flushPromises();
     expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(95);
     expect(wrapper.find("[data-testid='load-more-market']").exists()).toBe(false);
-    expect(calls.every((call) => (call.limit ?? 20) <= pageSize)).toBe(true);
-    expect(calls.some((call) => (call.limit ?? 20) === 50)).toBe(true);
+    expect(wrapper.findAll(".listing-card").map((card) => card.attributes("data-listing-id"))).toEqual(expectedIds);
+    expect(calls.every((call) => call.kind === "all" && (call.offset ?? 0) === 0)).toBe(true);
+    expect(calls.map((call) => call.before?.id)).toEqual([undefined, "sell-19", "sell-39", "want-4", "want-24"]);
   });
 
-  it("集市保留筛选条件并按 20 条加载更多", async () => {
+  it("集市按 20 条加载更多，并在详情返回后恢复结果和位置", async () => {
     await createMany(21);
-    const { wrapper } = await renderAt("/market?q=批量");
+    const { wrapper, router } = await renderAt("/market?q=批量");
+    const back = vi.spyOn(router, "back");
 
     expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(20);
+    expect(wrapper.find(".listing-cover .product-artwork").exists()).toBe(true);
+    expect(wrapper.find(".listing-cover img").exists()).toBe(false);
     expect(wrapper.text()).toContain("21 条帖子");
     await wrapper.get("[data-testid='load-more-market']").trigger("click");
     await flushPromises();
 
     expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(21);
     expect(wrapper.find("[data-testid='load-more-market']").exists()).toBe(false);
+
+    vi.stubGlobal("scrollY", 640);
+    await wrapper.findAll("[data-testid='listing-link']").at(-1)!.trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("listing-detail");
+    expect(wrapper.find(".detail-gallery .product-artwork").exists()).toBe(true);
+    expect(wrapper.find(".gallery-count").exists()).toBe(false);
+
+    await wrapper.get(".back-link").trigger("click");
+    await flushPromises();
+    expect(back).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.query).toEqual({ q: "批量" });
+    expect(wrapper.findAll("[data-testid='listing-link']")).toHaveLength(21);
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 640, behavior: "instant" });
   });
 
   it("分类筛选与关键词组合后仍按 20 条加载更多", async () => {

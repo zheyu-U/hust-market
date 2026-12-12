@@ -7,11 +7,6 @@ export interface CategoryDefinition {
   english: string;
   description: string;
   to: string;
-  bg: string;
-  lower: string;
-  ink: string;
-  muted: string;
-  accent: string;
 }
 
 export const categories: CategoryDefinition[] = [
@@ -22,11 +17,6 @@ export const categories: CategoryDefinition[] = [
     english: "DIGITAL",
     description: "充电宝、耳机与更多校园装备",
     to: "/market?q=充电宝",
-    bg: "#FF4500",
-    lower: "#1B1B1A",
-    ink: "#1D1512",
-    muted: "#351913",
-    accent: "#F5F1E9",
   },
   {
     id: "books",
@@ -35,11 +25,6 @@ export const categories: CategoryDefinition[] = [
     english: "BOOKS",
     description: "教材、课本与读完的好书",
     to: "/market?q=教材",
-    bg: "#F5F1E9",
-    lower: "#FF4500",
-    ink: "#1D1D1F",
-    muted: "#5C5750",
-    accent: "#C63B00",
   },
   {
     id: "sports",
@@ -48,11 +33,6 @@ export const categories: CategoryDefinition[] = [
     english: "SPORTS",
     description: "球拍、球类与校园运动装备",
     to: "/market?q=网球",
-    bg: "#FF8A65",
-    lower: "#351913",
-    ink: "#241713",
-    muted: "#3B1B13",
-    accent: "#F5F1E9",
   },
   {
     id: "life",
@@ -61,11 +41,6 @@ export const categories: CategoryDefinition[] = [
     english: "LIVING",
     description: "台灯、收纳与日常实用小物",
     to: "/market?kind=want&q=台灯",
-    bg: "#25211E",
-    lower: "#F5F1E9",
-    ink: "#F5F1E9",
-    muted: "#C8BFB2",
-    accent: "#FF6433",
   },
   {
     id: "commute",
@@ -74,11 +49,6 @@ export const categories: CategoryDefinition[] = [
     english: "MOBILITY",
     description: "自行车与校园通勤好伙伴",
     to: "/market?kind=want&q=自行车",
-    bg: "#C63B00",
-    lower: "#121212",
-    ink: "#F5F1E9",
-    muted: "#F5F1E9",
-    accent: "#F5F1E9",
   },
   {
     id: "other",
@@ -87,10 +57,5 @@ export const categories: CategoryDefinition[] = [
     english: "DISCOVER",
     description: "更多闲置，等待下一次使用",
     to: "/market",
-    bg: "#FFC7A8",
-    lower: "#C63B00",
-    ink: "#2B1812",
-    muted: "#5A2B1D",
-    accent: "#C63B00",
   },
 ];
