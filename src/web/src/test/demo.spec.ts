@@ -23,6 +23,11 @@ describe("OpenAPI 充电宝样例", () => {
     expect(studyWants.total).toBe(1);
     expect(studyWants.items[0].title).toBe("求购操作系统教材");
 
+    const combined = await demoApi.listListings({ kind: "want", category: ["study", "life"] });
+    expect(combined.items.map((item) => item.title)).toEqual([
+      "求购操作系统教材", "求购护眼台灯",
+    ]);
+
     const transportWants = await demoApi.listListings({ kind: "want", category: "transport" });
     expect(transportWants.total).toBe(1);
     expect(transportWants.items[0].title).toBe("求购校园通勤自行车");

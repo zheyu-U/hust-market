@@ -18,10 +18,9 @@ export interface ChatDraftOptions {
   fetch?: typeof fetch;
 }
 
-function validResult(value: unknown, kind: DraftInput["kind"]): value is DraftResult {
+function validDraftFields(value: unknown): value is Omit<DraftResult, "kind"> {
   if (typeof value !== "object" || value === null) return false;
   const result = value as Record<string, unknown>;
-  if (result.kind !== kind) return false;
   if (result.title !== null && typeof result.title !== "string") return false;
   if (typeof result.description !== "string") return false;
   if (result.area !== null && typeof result.area !== "string") return false;
@@ -45,9 +44,9 @@ export function parseDraftResult(text: string, kind: DraftInput["kind"]): DraftR
   } catch {
     throw modelUnavailable();
   }
-  if (!validResult(value, kind)) throw modelUnavailable();
+  if (!validDraftFields(value)) throw modelUnavailable();
   return {
-    kind: value.kind,
+    kind,
     title: value.title,
     description: value.description,
     area: value.area,
@@ -85,7 +84,12 @@ export class ChatDraftModel implements DraftModel {
     if (!this.endpoint || !this.model || !Number.isFinite(this.timeoutMs) || this.timeoutMs <= 0) {
       throw modelUnavailable();
     }
-    const content: unknown[] = [{ type: "text", text: input.sourceText }];
+    const { kind, sourceText } = input;
+    const kindLabel = kind === "sell" ? "出售" : "求购";
+    const content: unknown[] = [{
+      type: "text",
+      text: sourceText.trim() ? sourceText : "请根据附图整理草稿。",
+    }];
     for (const image of images) {
       content.push({
         type: "image_url",
@@ -104,7 +108,12 @@ export class ChatDraftModel implements DraftModel {
           messages: [
             {
               role: "system",
-              content: "你把校园二手交易原话或图片整理成中文发布草稿。只提取已有信息，不编造标题、地点或价格；重量、功率、容量不是价格。带价来使用 offer，未写价格使用 unspecified，明确金额换算为整数分。无法确定的标题或地点为 null。只输出 JSON 对象，字段为 kind、title、description、area、price，不要 Markdown。",
+              content: [
+                `你把校园二手交易原话或图片整理成中文发布草稿。用户已选择「${kindLabel}」（${kind}），按此类型整理。`,
+                "只提取已有信息，不编造标题、地点、价格或预算。重量、功率、容量不是价格。无法确定的标题或地点为 null。",
+                "price 包含 mode 和 amountFen。带价来用 offer，未写价格或预算用 unspecified，两者的 amountFen 均为 null。明确金额用 amount，amountFen 为整数分。",
+                "只输出 JSON 对象，字段为 title、description、area、price，不要 Markdown。",
+              ].join("\n"),
             },
             { role: "user", content },
           ],
@@ -115,7 +124,7 @@ export class ChatDraftModel implements DraftModel {
       const body = await response.json() as { choices?: { message?: { content?: unknown } }[] };
       const text = body.choices?.[0]?.message?.content;
       if (typeof text !== "string") throw new Error("Invalid model response");
-      return parseDraftResult(text, input.kind);
+      return parseDraftResult(text, kind);
     } catch (error) {
       if (error instanceof ApiError) throw error;
       throw modelUnavailable();

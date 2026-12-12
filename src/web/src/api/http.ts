@@ -5,6 +5,7 @@ import type {
   ErrorResponse,
   Image,
   ListingApi,
+  ListingCategory,
   ListingDetail,
   ListingPage,
   ListingSummary,
@@ -75,7 +76,8 @@ function buildListingsQuery(params: ListListingsParams = {}): string {
 }
 
 async function listListingsByCategory(
-  params: ListListingsParams & { category: NonNullable<ListListingsParams["category"]> },
+  params: ListListingsParams,
+  categories: ListingCategory[],
 ): Promise<ListingPage> {
   const matches: ListingSummary[] = [];
   const batchSize = 50;
@@ -85,7 +87,7 @@ async function listListingsByCategory(
     const result = await request<ListingPage>(
       `/api/listings?${buildListingsQuery({ ...params, limit: batchSize, offset: 0, before })}`,
     );
-    matches.push(...result.items.filter((item) => getListingCategory(item) === params.category));
+    matches.push(...result.items.filter((item) => categories.includes(getListingCategory(item))));
     const last = result.items.at(-1);
     if (!last || result.items.length >= result.total) break;
     before = last;
@@ -106,11 +108,10 @@ function buildPaginationQuery(params: PaginationParams = {}): string {
 
 export const httpApi: ListingApi = {
   listListings(params = {}) {
-    if (params.category) {
-      return listListingsByCategory(params as ListListingsParams & {
-        category: NonNullable<ListListingsParams["category"]>;
-      });
-    }
+    const categories = Array.isArray(params.category)
+      ? params.category
+      : params.category ? [params.category] : [];
+    if (categories.length) return listListingsByCategory(params, categories);
     return request<ListingPage>(`/api/listings?${buildListingsQuery(params)}`);
   },
 

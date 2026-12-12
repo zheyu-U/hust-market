@@ -31,7 +31,8 @@
 .category-card {
   position: relative;
   display: block;
-  flex: 0 0 clamp(290px, 30vw, 360px);
+  flex: 0 0 auto;
+  width: clamp(290px, 30vw, 360px);
   aspect-ratio: 4 / 5;
   overflow: hidden;
   color: var(--card-ink);
@@ -200,7 +201,7 @@
   }
 
   .category-card {
-    flex-basis: min(80vw, 320px);
+    width: min(80vw, 320px);
     border-radius: 26px;
   }
 

@@ -106,20 +106,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .home-market-link:hover { color: var(--text); }
 .home-product-stage { position: relative; margin-top: 36px; }
 .loop-artwork {
-  position: relative;
   width: min(1000px, 100%);
   /* 以 16:9 计算短屏可用宽度，为导航、标题和操作留出空间。 */
   width: min(1000px, 100%, max(320px, calc((100svh - 26rem) * 16 / 9)));
   margin-inline: auto;
-  isolation: isolate;
 }
-.loop-scene { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; object-position: center 24%; background: var(--artwork-device); border-radius: 20px; }
-.loop-status { position: absolute; top: 10px; left: 50%; display: flex; align-items: center; gap: 8px; padding: 4px 8px; color: var(--artwork-line); background: color-mix(in srgb, var(--artwork-device) 80%, transparent); border-radius: 999px; font-size: 10px; letter-spacing: .08em; white-space: nowrap; transform: translateX(-50%); }
-.loop-status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 7.84%, transparent); animation: status-breathe 2.4s ease-in-out infinite; }
-.motion-toggle { position: absolute; z-index: 2; top: 0; right: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 64px; min-height: 44px; padding: 0 10px; color: var(--artwork-line); background: color-mix(in srgb, var(--artwork-device) 80%, transparent); border: 1px solid color-mix(in srgb, var(--artwork-line) 25%, transparent); border-radius: 999px; font-size: 10px; backdrop-filter: blur(8px); transition: border-color 180ms ease, background-color 180ms ease; }
-.motion-toggle:hover { background: var(--artwork-device); border-color: var(--artwork-line-soft); }
-.motion-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.is-paused .loop-status-dot { opacity: .45; box-shadow: none; animation-play-state: paused; }
+.loop-scene { display: block; width: 100%; height: auto; }
+.loop-controls { display: flex; justify-content: flex-end; padding: 8px 8px 0; }
+.motion-toggle { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--muted); background: transparent; border: 0; border-radius: 50%; transition: color 180ms ease, background-color 180ms ease; }
+.motion-toggle:hover, .motion-toggle:focus-visible { color: var(--text); background: var(--surface-raised); }
+.motion-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .home-closing { padding: 78px 20px 22px; text-align: center; }
 .home-closing h2 { margin: 0 0 22px; font-size: 29px; letter-spacing: -0.04em; }
 .home-closing a { color: var(--accent-hover); font-size: 11px; font-weight: 750; }
@@ -158,7 +154,10 @@ textarea::placeholder, input::placeholder { color: var(--text-subtle); }
   transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
 }
 .search-panel .area-filter button { min-width: 54px; padding-inline: 10px; }
-.search-panel .category-filter button { padding-inline: 20px; border-color: var(--line); }
+.search-panel .category-filter button { display: inline-flex; align-items: center; gap: 7px; padding-inline: 20px; border-color: var(--line); }
+.category-check { display: inline-grid; flex: none; place-items: center; width: 14px; height: 14px; border: 1px solid currentColor; border-radius: 3px; }
+.category-filter button.active .category-check { color: white; background: var(--accent); border-color: var(--accent); }
+.category-check svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .search-panel :is(.kind-tabs, .area-filter, .category-filter) button:hover { color: var(--text); background: var(--surface); }
 .search-panel :is(.kind-tabs, .category-filter) button.active { color: var(--accent-hover); background: var(--accent-wash); border-color: color-mix(in srgb, var(--accent) 32%, var(--line)); }
 .search-panel .area-filter button.active {
@@ -530,7 +529,6 @@ textarea::placeholder, input::placeholder { color: var(--text-subtle); }
 @keyframes hero-enter { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes scene-enter { from { opacity: 0; transform: translateY(24px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes section-enter { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes status-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @keyframes nav-dot-in { from { opacity: 0; transform: translateX(-50%) scale(0); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
 
 @media (max-width: 940px) {
@@ -566,10 +564,6 @@ textarea::placeholder, input::placeholder { color: var(--text-subtle); }
   .home-actions { gap: 18px; }
   .home-product-stage { margin-top: 30px; }
   .loop-artwork { width: 100%; }
-  .loop-scene { width: 100%; max-width: none; margin-left: 0; }
-  .loop-status { top: 2px; font-size: 9px; }
-  .motion-toggle { top: -8px; right: 0; min-width: 44px; padding-inline: 10px; }
-  .motion-toggle span { display: none; }
   .home-closing { padding-top: 58px; }
   .home-closing h2 { font-size: 24px; }
   .search-panel { margin-top: 32px; }
@@ -616,7 +610,6 @@ textarea::placeholder, input::placeholder { color: var(--text-subtle); }
   .my-listing-row { grid-template-columns: 96px minmax(0, 1fr); gap: 14px 16px; padding: 24px 0; }
   .my-listing-thumb { grid-row: span 2; width: 96px; height: 112px; }
   .my-listing-main h2 { font-size: 16px; white-space: normal; }
-  .my-listing-status { grid-column: 2; }
 }
 
 @media (max-width: 380px) {

@@ -46,9 +46,16 @@ test("未配置模型时草稿返回可手动编辑的 503", async (t) => {
   });
 });
 
-test("真实 HTTP 模型请求保留重量和报价方式，并验证输入与图片归属", async (t) => {
+test("模型保留重量和报价方式，同一张封面可按所选类型生成草稿", async (t) => {
   let authorization: string | undefined;
-  let imageBody = "";
+  const imageRequests: { prompt: unknown; imageBody: string }[] = [];
+  const textbook: DraftResult = {
+    kind: "sell",
+    title: "操作系统",
+    description: "教材封面标有操作系统",
+    area: null,
+    price: { mode: "unspecified", amountFen: null },
+  };
   const { endpoint } = await mockModel(t, async (request, response) => {
     authorization = request.headers.authorization;
     const chunks: Buffer[] = [];
@@ -58,10 +65,11 @@ test("真实 HTTP 模型请求保留重量和报价方式，并验证输入与�
       messages: { content: unknown }[];
     };
     const content = body.messages[1]!.content as { type: string; text?: string; image_url?: { url: string } }[];
-    imageBody = content.find((part) => part.type === "image_url")?.image_url?.url ?? "";
+    const imageBody = content.find((part) => part.type === "image_url")?.image_url?.url;
+    if (imageBody) imageRequests.push({ prompt: body.messages[0]!.content, imageBody });
     response.setHeader("content-type", "application/json");
     response.end(JSON.stringify({
-      choices: [{ message: { content: JSON.stringify(racket) } }],
+      choices: [{ message: { content: JSON.stringify(imageBody ? textbook : racket) } }],
     }));
   });
   const app = await buildApp({
@@ -105,15 +113,20 @@ test("真实 HTTP 模型请求保留重量和报价方式，并验证输入与�
   assert.equal(uploaded.statusCode, 201);
   const image = uploaded.json();
   const cookie = (uploaded.headers["set-cookie"] as string).split(";", 1)[0];
-  const imageDraft = await imageApp.inject({
-    method: "POST",
-    url: "/api/drafts",
-    headers: { cookie },
-    payload: { kind: "sell", sourceText: "出这本教材", imageIds: [image.id] },
-  });
-  assert.equal(imageDraft.statusCode, 200);
-  assert.deepEqual(imageDraft.json(), racket);
-  assert.match(imageBody, /^data:image\/png;base64,/);
+  for (const kind of ["sell", "want"] as const) {
+    const imageDraft = await imageApp.inject({
+      method: "POST",
+      url: "/api/drafts",
+      headers: { cookie },
+      payload: { kind, sourceText: "", imageIds: [image.id] },
+    });
+    assert.equal(imageDraft.statusCode, 200, `${kind}: ${imageDraft.body}`);
+    assert.deepEqual(imageDraft.json(), { ...textbook, kind });
+  }
+  const dataUrl = `data:image/png;base64,${png.toString("base64")}`;
+  assert.deepEqual(imageRequests.map((request) => request.imageBody), [dataUrl, dataUrl]);
+  assert.match(String(imageRequests[0]!.prompt), /出售.*sell/);
+  assert.match(String(imageRequests[1]!.prompt), /求购.*want/);
 
   const foreignImage = await imageApp.inject({
     method: "POST",
@@ -155,14 +168,17 @@ test("模型超时、无效输出或非法 JSON 返回统一 503", async (t) => 
     { code: "MODEL_UNAVAILABLE" },
   );
 
-  assert.deepEqual(parseDraftResult('```json\n{"kind":"sell","title":"吉他","description":"出吉他","area":null,"price":{"mode":"unspecified","amountFen":null}}\n```', "sell"), {
+  assert.deepEqual(parseDraftResult('```json\n{"title":"吉他","description":"出吉他","area":null,"price":{"mode":"unspecified","amountFen":null}}\n```', "sell"), {
     kind: "sell",
     title: "吉他",
     description: "出吉他",
     area: null,
     price: { mode: "unspecified", amountFen: null },
   });
-  assert.throws(() => parseDraftResult(JSON.stringify({ ...racket, kind: "want" }), "sell"), {
+  assert.throws(() => parseDraftResult(JSON.stringify({
+    ...racket,
+    price: { mode: "amount", amountFen: -1 },
+  }), "sell"), {
     code: "MODEL_UNAVAILABLE",
   });
 });

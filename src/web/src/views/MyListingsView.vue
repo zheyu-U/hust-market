@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { api, getErrorMessage } from "../api";
-import type { ListingPage } from "../api";
+import type { ListingPage, ListingSummary } from "../api";
 import ProductArtwork from "../components/ProductArtwork.vue";
 import { formatArea, formatDate, formatPrice, formatStatus } from "../utils/listing";
 
@@ -15,6 +15,9 @@ const loadingMore = ref(false);
 const error = ref("");
 const loadMoreError = ref("");
 const statusFilter = ref<StatusFilter>("all");
+const closingIds = ref(new Set<string>());
+const closeErrors = ref(new Map<string, string>());
+const closeNotice = ref("");
 const PAGE_SIZE = 20;
 let latestRequest = 0;
 
@@ -73,6 +76,28 @@ async function loadMore() {
   }
 }
 
+async function closeListing(item: ListingSummary) {
+  if (item.status !== "open" || closingIds.value.has(item.id)) return;
+  const status = formatStatus("closed", item.kind);
+  if (!window.confirm(`将「${item.title}」标记为${status}？结束后不能再编辑，旧链接仍可查看。`)) return;
+
+  closingIds.value.add(item.id);
+  closeErrors.value.delete(item.id);
+  closeNotice.value = "";
+
+  try {
+    const saved = await api.updateListing(item.id, { status: "closed" });
+    page.value.items = page.value.items.map((entry) =>
+      entry.id === saved.id ? { ...entry, status: saved.status, updatedAt: saved.updatedAt } : entry,
+    );
+    closeNotice.value = `「${saved.title}」已标记为${formatStatus(saved.status, saved.kind)}。`;
+  } catch (reason) {
+    closeErrors.value.set(item.id, getErrorMessage(reason));
+  } finally {
+    closingIds.value.delete(item.id);
+  }
+}
+
 onMounted(loadMyListings);
 onBeforeUnmount(() => {
   latestRequest += 1;
@@ -125,6 +150,9 @@ onBeforeUnmount(() => {
     </div>
 
     <section v-else class="management-list" aria-label="我的发布列表">
+      <div role="status">
+        <p v-if="closeNotice" class="form-message form-notice">{{ closeNotice }}</p>
+      </div>
       <div v-if="filteredItems.length === 0" class="filtered-empty">
         <p>当前已加载的帖子里没有这个状态的记录。</p>
         <button v-if="hasMore" class="text-button" type="button" @click="loadMore">继续加载</button>
@@ -155,10 +183,28 @@ onBeforeUnmount(() => {
             <p><span>{{ formatDate(item.createdAt) }} · {{ formatArea(item.area) }}</span><strong>{{ formatPrice(item.price, item.kind) }}</strong></p>
           </div>
 
-          <div class="my-listing-status">
-            <span class="status-dot" :class="{ closed: item.status === 'closed' }" aria-hidden="true"></span>
-            <span>{{ formatStatus(item.status, item.kind) }}</span>
+          <div class="my-listing-controls">
+            <div class="my-listing-status">
+              <span class="status-dot" :class="{ closed: item.status === 'closed' }" aria-hidden="true"></span>
+              <span>{{ formatStatus(item.status, item.kind) }}</span>
+            </div>
+            <button
+              v-if="item.status === 'open'"
+              class="text-button"
+              type="button"
+              :aria-label="`标记${formatStatus('closed', item.kind)}：${item.title}`"
+              :disabled="closingIds.has(item.id)"
+              :aria-busy="closingIds.has(item.id)"
+              data-testid="close-listing"
+              @click="closeListing(item)"
+            >
+              {{ closingIds.has(item.id) ? "正在提交…" : `标记${formatStatus('closed', item.kind)}` }}
+            </button>
           </div>
+
+          <p v-if="closeErrors.has(item.id)" class="form-message form-error my-listing-close-error" role="alert">
+            {{ closeErrors.get(item.id) }}
+          </p>
         </li>
       </TransitionGroup>
 
@@ -189,6 +235,12 @@ onBeforeUnmount(() => {
 .publish-saved-notice p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .my-listing-row.is-just-published { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 5.1%, transparent), transparent 68%); }
 .my-listing-row.is-just-published .kind-label { color: var(--accent-hover); }
+.my-listing-controls { display: flex; flex-direction: column; align-items: flex-start; }
+.my-listing-close-error { grid-column: 1 / -1; margin: 0; }
+
+@media (max-width: 720px) {
+  .my-listing-controls { grid-column: 2; flex-flow: row wrap; align-items: center; column-gap: 16px; }
+}
 
 @media (max-width: 600px) {
   .publish-saved-notice { grid-template-columns: 28px 1fr; gap: 5px 11px; margin-bottom: 22px; padding: 14px; }

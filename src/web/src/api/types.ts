@@ -20,7 +20,7 @@ export interface ListListingsParams {
   q?: string;
   area?: string | null;
   /** 前端分类筛选；HTTP 模式基于现有契约结果过滤，不新增服务端参数。 */
-  category?: ListingCategory;
+  category?: ListingCategory | ListingCategory[];
   limit?: number;
   offset?: number;
   before?: ListingCursor;

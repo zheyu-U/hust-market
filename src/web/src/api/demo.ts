@@ -237,7 +237,9 @@ export const demoApi: ListingApi = {
     const kind = params.kind || "sell";
     const keyword = params.q?.trim().toLocaleLowerCase("zh-CN") || "";
     const area = params.area?.trim();
-    const category = params.category;
+    const categories = Array.isArray(params.category)
+      ? params.category
+      : params.category ? [params.category] : [];
     const offset = params.offset || 0;
     const limit = params.limit || 20;
     const before = params.before;
@@ -248,7 +250,7 @@ export const demoApi: ListingApi = {
       const haystack = `${item.title} ${item.description} ${item.sourceText}`.toLocaleLowerCase("zh-CN");
       if (keyword && !haystack.includes(keyword)) return false;
       if (area && area !== "全校" && item.area !== area) return false;
-      if (category && getListingCategory(item) !== category) return false;
+      if (categories.length && !categories.includes(getListingCategory(item))) return false;
       return true;
     });
 

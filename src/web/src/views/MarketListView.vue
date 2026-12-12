@@ -19,9 +19,10 @@ const currentKeyword = computed(() => (typeof route.query.q === "string" ? route
 const currentArea = computed(() =>
   typeof route.query.area === "string" && route.query.area ? route.query.area : "全校",
 );
-const currentCategory = computed<ListingCategory | "">(() =>
-  isListingCategory(route.query.category) ? route.query.category : "",
-);
+const currentCategories = computed<ListingCategory[]>(() => {
+  const raw = route.query.category;
+  return [...new Set((Array.isArray(raw) ? raw : [raw]).filter(isListingCategory))];
+});
 const categoryOptions: Array<{ value: ListingCategory | ""; label: string }> = [
   { value: "", label: "全部" },
   ...LISTING_CATEGORIES,
@@ -78,7 +79,7 @@ async function requestListings(count: number, before?: ListingCursor): Promise<L
     kind: currentKind.value || "all",
     q: currentKeyword.value,
     area: currentArea.value,
-    category: currentCategory.value || undefined,
+    category: currentCategories.value.length ? currentCategories.value : undefined,
   };
   const items: ListingPage["items"] = [];
   let remaining: number;
@@ -150,7 +151,7 @@ async function loadMore() {
   }
 }
 
-function updateFilters(patch: Record<string, string | undefined>) {
+function updateFilters(patch: Record<string, string | string[] | undefined>) {
   const query = { ...route.query, ...patch };
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === "") delete query[key];
@@ -209,8 +210,15 @@ function endCategoryDrag(event: PointerEvent) {
 }
 
 function selectCategory(category: ListingCategory | "") {
-  if (categoryDragged || category === currentCategory.value) return;
-  updateFilters({ category: category || undefined });
+  if (categoryDragged) return;
+  if (!category) {
+    if (currentCategories.value.length) updateFilters({ category: undefined });
+    return;
+  }
+  const selected = currentCategories.value.includes(category)
+    ? currentCategories.value.filter((item) => item !== category)
+    : [...currentCategories.value, category];
+  updateFilters({ category: selected.length > 1 ? selected : selected[0] });
 }
 
 let showcaseTouchX = 0;
@@ -428,7 +436,7 @@ onBeforeUnmount(() => {
         ref="categoryViewport"
         class="category-filter"
         role="group"
-        aria-label="物品分类"
+        aria-label="物品分类，可多选"
         @pointerdown="startCategoryDrag"
         @pointermove="moveCategoryDrag"
         @pointerup="endCategoryDrag"
@@ -439,10 +447,17 @@ onBeforeUnmount(() => {
           :key="option.value || 'all'"
           type="button"
           :data-testid="`category-${option.value || 'all'}`"
-          :class="{ active: currentCategory === option.value }"
-          :aria-pressed="currentCategory === option.value"
+          :class="{ active: option.value ? currentCategories.includes(option.value) : !currentCategories.length }"
+          :role="option.value ? 'checkbox' : undefined"
+          :aria-checked="option.value ? currentCategories.includes(option.value) : undefined"
+          :aria-pressed="option.value ? undefined : !currentCategories.length"
           @click="selectCategory(option.value)"
-        >{{ option.label }}</button>
+        >
+          <span v-if="option.value" class="category-check" aria-hidden="true">
+            <svg v-if="currentCategories.includes(option.value)" viewBox="0 0 16 16"><path d="m3 8 3 3 7-7" /></svg>
+          </span>
+          {{ option.label }}
+        </button>
       </div>
     </section>
 

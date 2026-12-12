@@ -61,7 +61,7 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     expect(wrapper.find(".form-details-section").exists()).toBe(true);
   });
 
-  it("完整走通 AI 草稿、发布、改价、关闭和旧链接保留", async () => {
+  it("从页面走通 AI 草稿、发布、改价、标记已出和旧链接保留", async () => {
     const { wrapper, router } = await renderAt("/publish");
 
     await wrapper.get("[data-testid='source-input']").setValue("出置物架，80r，九成新");
@@ -88,18 +88,63 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("¥90");
 
-    await api.updateListing("demo-listing-1", { status: "closed" });
+    await router.push("/market?kind=sell&q=置物架");
+    await flushPromises();
+    expect(wrapper.get("[data-testid='listing-link']").text()).toContain("置物架");
+
     await router.push("/me/listings");
     await flushPromises();
-    const closedRow = wrapper.findAll("[data-testid='my-listing-row']").find((item) => item.text().includes("置物架"));
-    expect(closedRow?.text()).toContain("已出");
+    const row = wrapper.findAll("[data-testid='my-listing-row']").find((item) => item.text().includes("置物架"))!;
+    const oldLink = row.get<HTMLAnchorElement>(".my-listing-main a").element.pathname;
+    expect(oldLink).toBe("/listings/demo-listing-1");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const update = vi.spyOn(api, "updateListing");
+    await row.get("[data-testid='close-listing']").trigger("click");
+    await flushPromises();
 
-    await router.push("/listings/demo-listing-1");
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("置物架」标记为已出"));
+    expect(update).toHaveBeenCalledExactlyOnceWith("demo-listing-1", { status: "closed" });
+    expect(row.get(".my-listing-status").text()).toBe("已出");
+    expect(row.find("[data-testid='close-listing']").exists()).toBe(false);
+
+    await router.push(oldLink);
     await flushPromises();
     expect(wrapper.text()).toContain("已出");
-    await router.push("/market");
+    expect(wrapper.find(".owner-edit-link").exists()).toBe(false);
+    await router.push("/market?kind=sell&q=置物架");
     await flushPromises();
-    expect(wrapper.text()).not.toContain("置物架");
+    expect(wrapper.find("[data-testid='listing-link']").exists()).toBe(false);
+  });
+
+  it("结束帖子需要确认，提交期间防重，失败后可以重试", async () => {
+    vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    let rejectClose: ((reason: ApiError) => void) | undefined;
+    const update = vi.spyOn(api, "updateListing").mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      rejectClose = reject;
+    }));
+    const { wrapper } = await renderAt("/me/listings");
+    const row = wrapper.get("[data-testid='my-listing-row']");
+    const button = row.get<HTMLButtonElement>("[data-testid='close-listing']");
+
+    await button.trigger("click");
+    expect(update).not.toHaveBeenCalled();
+    await button.trigger("click");
+    expect(button.element.disabled).toBe(true);
+    expect(button.attributes("aria-busy")).toBe("true");
+    await button.trigger("click");
+    expect(update).toHaveBeenCalledTimes(1);
+
+    rejectClose!(new ApiError(0, "NETWORK_ERROR", "连接失败，请重试。"));
+    await flushPromises();
+    expect(row.get("[role='alert']").text()).toBe("连接失败，请重试。");
+    expect(row.get(".my-listing-status").text()).toBe("在售");
+    expect(button.element.disabled).toBe(false);
+
+    await button.trigger("click");
+    await flushPromises();
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(row.find("[role='alert']").exists()).toBe(false);
+    expect(row.get(".my-listing-status").text()).toBe("已出");
   });
 
   it("手动设置分类、所在地、价格与三种选填联系方式", async () => {
@@ -233,17 +278,16 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     expect(wrapper.text()).toContain("请至少填写一种联系方式。");
   });
 
-  it("我的发布移除状态右侧操作，并可点击物品图片进入编辑", async () => {
+  it("我的发布提供标记已出入口，也可点击物品图片进入编辑", async () => {
     const { wrapper, router } = await renderAt("/me/listings");
     const row = wrapper.get("[data-testid='my-listing-row']");
 
-    expect(row.find(".my-listing-actions").exists()).toBe(false);
     expect(wrapper.find(".management-summary").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("发布新帖子");
     expect(row.text()).toContain("在售");
     expect(row.text()).not.toContain("编辑帖子");
     expect(row.text()).not.toContain("查看详情");
-    expect(row.text()).not.toContain("标记已出");
+    expect(row.get("[data-testid='close-listing']").text()).toBe("标记已出");
 
     await row.get("[data-testid='edit-listing-image']").trigger("click");
     await flushPromises();
@@ -279,6 +323,17 @@ describe("第二阶段：发布、编辑和结束帖子", () => {
     expect(wrapper.text()).toContain("求购");
     expect(wrapper.text()).toContain("复制买家 QQ");
     expect(wrapper.text()).toContain("操作系统教材");
+
+    await router.push("/me/listings");
+    await flushPromises();
+    const row = wrapper.findAll("[data-testid='my-listing-row']").find((item) => item.text().includes("操作系统教材"))!;
+    const button = row.get("[data-testid='close-listing']");
+    expect(button.text()).toBe("标记已收到");
+
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await button.trigger("click");
+    await flushPromises();
+    expect(row.get(".my-listing-status").text()).toBe("已收到");
   });
 
   it("只有图片时也能进入手动表单并发布", async () => {

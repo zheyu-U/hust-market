@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "hust-market 校园二手集市 API", "version": "0.1.0", "description": "比赛版约定，供前后端并行开发。"},
+  "info": {"title": "HUST LOOP 校园二手集市 API", "version": "0.1.0", "description": "比赛版约定，供前后端并行开发。"},
   "servers": [
     {"url": "/api"}
   ],
